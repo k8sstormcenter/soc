@@ -282,7 +282,7 @@ spec:
             expression: >
               event.path.startsWith('/proc/') && 
               event.path.endsWith('/environ') &&
-              !cp.was_path_opened_with_suffix(event.containerId, '/environ')
+              !cp.was_path_opened_with_suffix_by(event.containerId, '/environ', event.exepath)
         uniqueId: event.comm + '_' + event.path
       id: R0008
       isTriggerAlert: true
@@ -331,7 +331,7 @@ spec:
           - eventType: open
             expression: >-
               event.path.startsWith('/etc/shadow') &&
-              !cp.was_path_opened(event.containerId, event.path)
+              !cp.was_path_opened_by(event.containerId, event.path, event.exepath)
         uniqueId: event.comm + '_' + event.path
       id: R0010
       isTriggerAlert: true
@@ -722,7 +722,7 @@ spec:
             expression: >-
               (event.oldPath.startsWith('/etc/shadow') ||
               event.oldPath.startsWith('/etc/sudoers')) &&
-              !cp.was_path_opened(event.containerId, event.oldPath)
+              !cp.was_path_opened_by(event.containerId, event.oldPath, event.exepath)
         uniqueId: event.comm + '_' + event.oldPath
       id: R1010
       isTriggerAlert: true
@@ -777,7 +777,7 @@ spec:
             expression: >-
               (event.oldPath.startsWith('/etc/shadow') ||
               event.oldPath.startsWith('/etc/sudoers')) &&
-              !cp.was_path_opened(event.containerId, event.oldPath)
+              !cp.was_path_opened_by(event.containerId, event.oldPath, event.exepath)
         uniqueId: event.comm + '_' + event.oldPath
       id: R1012
       isTriggerAlert: true
