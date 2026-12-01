@@ -102,9 +102,10 @@ spec:
             - matchExpressions:
               - {key: kubernetes.io/os, operator: In, values: [linux]}
       serviceAccountName: pl-adaptive-export-service-account
+      imagePullSecrets: [{name: adaptive-export-pull}]
       containers:
       - name: adaptive-export
-        image: ghcr.io/entlein/ae:v0.1.0-alpha.9@sha256:d3e046e779466c38dce1a5b5728e2a0dd405b21cb48d7e87c4be3c54b1f06a07
+        image: docker.io/tanzeee/adaptive-export:0.16.73-7020998@sha256:ee1c02c631f6e7e1f7b0e755b21abff18231a4b04c3610dd7c16eb2766e7fafd
         ports:
         - {name: control, containerPort: 9100, hostPort: 9100}
         resources:

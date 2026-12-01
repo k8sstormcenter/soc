@@ -62,6 +62,19 @@ the machines (~60GB in a small setup, or change the sizes in the values)
 
 AMD64 Nodes are not supported at the moment
 
+This branch (`lts`) installs these versions:
+
+| Component | Version |
+|---|---|
+| Pixie (vizier) | `0.14.19-anc10` |
+| Kubescape operator chart | `1.41.0-duckling234` |
+| Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.73-7020998` |
+| dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc87` |
+| ClickHouse | server `24.8`, Altinity operator `0.26.0` |
+
+The export and dx images are pinned by digest in `tree/adaptive-export/adaptive-export.yaml`
+and `tree/dx/dx-daemon.yaml`; the chart version is pinned in `skaffold.yaml`.
+
 1. Pixie, with your own account (sign up in the browser on first login):
 
 #### For kernels < 6.10
@@ -70,7 +83,8 @@ AMD64 Nodes are not supported at the moment
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-pemdq1 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+px deploy --vizier_version 0.14.19-anc10 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+  --pem_flags PX_STIRLING_ENABLE_TLS_TRACING=1,PX_STIRLING_ENABLE_WEBSOCKET_TRACING=1,PX_DEPLOY_UPROBES_ON_HOST_PROCESSES=true,PX_TRACE_STATIC_TLS_BINARIES=true,PX_DEBUG_TLS_SOURCES=false
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
 
@@ -79,18 +93,54 @@ export PIXIE_API_KEY=$(px api-key create -s -d soc)
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-pemdq1 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+px deploy --vizier_version 0.14.19-anc10 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+  --pem_flags PX_STIRLING_ENABLE_TLS_TRACING=1,PX_STIRLING_ENABLE_WEBSOCKET_TRACING=1,PX_DEPLOY_UPROBES_ON_HOST_PROCESSES=true,PX_TRACE_STATIC_TLS_BINARIES=true,PX_DEBUG_TLS_SOURCES=false \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
-2. Everything else (ClickHouse, Kubescape, adaptive-export, dx):
+
+2. Image pull credentials. Three images come from Docker Hub repositories that need a
+   pull token. You receive two values separately; put them into these two variables and
+   run the block as it is. Nothing else has to be edited.
+
+| Variable | Docker Hub user | Images |
+|---|---|---|
+| `ENTLEIN_PULL_TOKEN` | `entlein` | node agent and storage of the Kubescape chart |
+| `TANZEEE_PULL_TOKEN` | `tanzeee` | adaptive export, dx |
 
 ```sh
-git clone https://github.com/k8sstormcenter/soc && cd soc
+export ENTLEIN_PULL_TOKEN='<first value>'
+export TANZEEE_PULL_TOKEN='<second value>'
+
+kubectl create namespace honey --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n honey create secret docker-registry duckling-pull \
+  --docker-server=https://index.docker.io/v1/ --docker-username=entlein \
+  --docker-password="$ENTLEIN_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n honey create secret docker-registry dx-pull \
+  --docker-server=https://index.docker.io/v1/ --docker-username=tanzeee \
+  --docker-password="$TANZEEE_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n pl create secret docker-registry adaptive-export-pull \
+  --docker-server=https://index.docker.io/v1/ --docker-username=tanzeee \
+  --docker-password="$TANZEEE_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
+```
+
+   The secret names are fixed: `honey/duckling-pull` (chart value `imagePullSecrets` in
+   `tree/kubescape/values.yaml`), `honey/dx-pull` and `pl/adaptive-export-pull` (set on
+   the two DaemonSets). The `pl` namespace exists after step 1. All other images pull
+   without a credential.
+
+3. Everything else (ClickHouse, Kubescape, adaptive-export, dx), in the same shell so
+   that `PIXIE_API_KEY` from step 1 is still set:
+
+```sh
+git clone -b lts https://github.com/k8sstormcenter/soc && cd soc
 skaffold deploy -m soc-alpha
 ```
 
-3. Check:
+4. Check:
 
 ```sh
 kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n clickhouse
