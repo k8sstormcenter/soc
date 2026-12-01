@@ -10,6 +10,15 @@ rules:
 - apiGroups: ["spdx.softwarecomposition.kubescape.io"]
   resources: ["containerprofiles", "rogueartifacts"]
   verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["nodes", "pods", "services"]
+  verbs: ["get", "list"]
+- apiGroups: ["discovery.k8s.io"]
+  resources: ["endpointslices"]
+  verbs: ["get", "list"]
+- apiGroups: ["cilium.io"]
+  resources: ["ciliumnodes"]
+  verbs: ["get", "list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -39,6 +48,21 @@ metadata: {name: dx-daemon-kssync, namespace: honey}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: dx-daemon-kssync}
 subjects: [{kind: ServiceAccount, name: dx-daemon, namespace: honey}]
 ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: dx-daemon-signing-key, namespace: pl}
+rules:
+- apiGroups: [""]
+  resources: ["secrets"]
+  resourceNames: ["pl-cluster-secrets"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: dx-daemon-signing-key, namespace: pl}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: dx-daemon-signing-key}
+subjects: [{kind: ServiceAccount, name: dx-daemon, namespace: honey}]
+---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -52,11 +76,12 @@ spec:
       labels: {app: dx-daemon}
     spec:
       serviceAccountName: dx-daemon
+      imagePullSecrets: [{name: dx-pull}]
       tolerations: [{operator: Exists}]
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: ghcr.io/entlein/dx:v0.1.0-alpha.1@sha256:7f227b1eeeb501ce97e65ac251dfa3a96c4bbed0ac04351de75544b33a660c88
+        image: docker.io/tanzeee/dx-daemon:0.6.0-active-rc87@sha256:87e1eb63c3b29ee467451bcf52a92bb76ec0efc361cbd9819a93cc54a9b51801
         imagePullPolicy: IfNotPresent
         ports:
         - {name: findings, containerPort: 9099, hostPort: 9099}
