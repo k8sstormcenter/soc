@@ -69,7 +69,7 @@ This branch (`lts`) installs these versions:
 | Pixie (vizier) | `0.14.19-anc10` |
 | Kubescape operator chart | `1.41.0-duckling234` |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.73-7020998` |
-| dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc87` |
+| dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc91` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
 
 The export and dx images are pinned by digest in `tree/adaptive-export/adaptive-export.yaml`
