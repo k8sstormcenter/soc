@@ -67,7 +67,7 @@ This branch (`lts`) installs these versions:
 | Component | Version |
 |---|---|
 | Pixie (vizier) | `0.14.19-anc10` |
-| Kubescape operator chart | `1.41.0-duckling245`, public images `docker.io/billofbehavior/bob-daemon` and `docker.io/billofbehavior/bob-keeper` (this release only, no pull credential) |
+| Kubescape operator chart | `1.41.0-duckling248`, public images `docker.io/billofbehavior/bob-daemon` and `docker.io/billofbehavior/bob-keeper` (this release only, no pull credential) |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.73-7020998` |
 | dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc91` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
