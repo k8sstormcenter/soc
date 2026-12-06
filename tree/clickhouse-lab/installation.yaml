@@ -28,9 +28,9 @@ spec:
       max_concurrent_queries: "32"
       # optional: native protocol over TLS; logins by client-certificate CN
       tcp_port_secure: "9440"
-      openSSL/server/certificateFile: /etc/clickhouse-server/tls/tls.crt
-      openSSL/server/privateKeyFile: /etc/clickhouse-server/tls/tls.key
-      openSSL/server/caConfig: /etc/clickhouse-server/tls/ca.crt
+      openSSL/server/certificateFile: /etc/clickhouse-server/tls-native/tls.crt
+      openSSL/server/privateKeyFile: /etc/clickhouse-server/tls-native/tls.key
+      openSSL/server/caConfig: /etc/clickhouse-server/tls-native/ca.crt
       openSSL/server/loadDefaultCAFile: "false"
       openSSL/server/verificationMode: relaxed
 
@@ -96,15 +96,29 @@ spec:
     templates:
       podTemplate: forensic-pod
       dataVolumeClaimTemplate: data-volume
+      serviceTemplate: forensic-svc
     replicasUseFQDN: "yes"
 
   templates:
+    serviceTemplates:
+    - name: forensic-svc
+      generateName: clickhouse-{chi}
+      spec:
+        type: ClusterIP
+        ports:
+        - name: http
+          port: 8123
+        - name: tcp
+          port: 9000
+        - name: tls-native
+          port: 9440
+
     podTemplates:
     - name: forensic-pod
       spec:
         # without the Secret the pod starts as before and 9440 stays closed
         volumes:
-        - name: tls
+        - name: tls-native
           secret:
             secretName: forensic-soc-db-tls
             optional: true
@@ -112,8 +126,8 @@ spec:
         - name: clickhouse
           image: clickhouse/clickhouse-server:24.8
           volumeMounts:
-          - name: tls
-            mountPath: /etc/clickhouse-server/tls
+          - name: tls-native
+            mountPath: /etc/clickhouse-server/tls-native
             readOnly: true
           # sized to the 4-vCPU / 8GiB node: cpu limit 3 (not 8) leaves a core for
           # vizier-pem/dx/kubelet so CH can't starve the whole node under load
