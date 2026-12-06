@@ -45,7 +45,7 @@ cluster-down: kind  ## Delete the kind cluster
 
 .PHONY: clickhouse
 clickhouse:
-	# Live installer: Altinity operator + keeper + installation + schema.sql
+	# Live installer: Altinity operator + keeper + installation
 	# (self-waits for readiness). Replaces the removed honeystack/ + tree/clickhouse/
 	# path, which pointed at scripts that no longer exist in the repo.
 	./tree/clickhouse-lab/install.sh
