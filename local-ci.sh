@@ -43,9 +43,6 @@ for i in $(seq 1 60); do
   sleep 2
 done
 
-# Schema
-kubectl exec -i -n "$CH_NS" "$CH_POD" -- clickhouse-client --multiquery < "$CH_DIR/schema.sql"
-echo "  schema applied"
 
 echo "=== 2/5 Schema validation ==="
 EXPECTED_TABLES="alerts conn_stats dns_events http_events kubescape_logs network_stats process_stats"

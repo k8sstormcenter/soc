@@ -54,8 +54,6 @@ for i in $(seq 1 90); do
   sleep 2
 done
 
-# Schema
-kubectl exec -i -n "$NS" "$CH_POD" -- clickhouse-client --multiquery < "$SCRIPT_DIR/schema.sql"
 
 
 echo "ClickHouse ready: $CHI (1x1) in ns/$NS | analyst:changeme-analyst | ingest:changeme-ingest"
