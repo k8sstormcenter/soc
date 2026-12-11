@@ -3,7 +3,8 @@
 
 **Documentation: https://k8sstormcenter.github.io/soc/**
 
-**TLS scanner: https://scan.fusioncore.ai**
+**TLS scanner for PQC readiness: https://scan.fusioncore.ai** 
+This little service is built on the exact same stack, but will produce a CBOM only. Otherwise it uses the same stack. You can also do it yourself with the latest pixie build (see fork) :) 
 
 
 <img width="5026" height="2000" alt="SOCOverview" src="https://github.com/user-attachments/assets/424956cc-b4ba-404f-bb63-c464b9e74730" />
