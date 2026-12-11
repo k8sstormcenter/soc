@@ -103,7 +103,8 @@ helm repo add kubescape https://raw.githubusercontent.com/k8sstormcenter/helm-ch
 helm repo update >/dev/null
 kubectl create secret docker-registry duckling-pull -n "$KS_NS" --from-file=.dockerconfigjson="$HOME/.docker/config.json" --dry-run=client -o yaml | kubectl apply -f - 2>/dev/null || true
 if ! helm status kubescape -n "$KS_NS" &>/dev/null; then
-  helm upgrade --install kubescape kubescape/kubescape-operator --version "$KUBESCAPE_CHART_VER" -n "$KS_NS" --create-namespace --values "$KS_DIR/values.yaml" --set ksNamespace="$KS_NS" --set clusterName=socdemo --set "excludeNamespaces=kube-system\,kube-public\,kube-node-lease\,$CH_NS\,$KS_NS" --wait --timeout 180s 2>/dev/null || echo "  kubescape install may need retry"
+  n=bob-daemon; helm show chart "kubescape/$n" --version "$KUBESCAPE_CHART_VER" > /dev/null 2>&1 || n=kubescape-operator
+  helm upgrade --install kubescape "kubescape/$n" --version "$KUBESCAPE_CHART_VER" -n "$KS_NS" --create-namespace --values "$KS_DIR/values.yaml" --set ksNamespace="$KS_NS" --set clusterName=socdemo --set "excludeNamespaces=kube-system\,kube-public\,kube-node-lease\,$CH_NS\,$KS_NS" --wait --timeout 180s 2>/dev/null || echo "  kubescape install may need retry"
 fi
 kubectl apply -f "$KS_DIR/default-rules.yaml" -n "$KS_NS" 2>/dev/null || true
 kubectl apply -f "$KS_DIR/rule-alert-binding.yaml" -n "$KS_NS" 2>/dev/null || true
