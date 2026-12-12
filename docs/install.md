@@ -100,6 +100,68 @@ skaffold deploy -m soc-kubescape -p standalone
 
 The node-agent then sends alerts to an Alertmanager at `alertmanager.honey.svc.cluster.local:9093` (set in `tree/kubescape/values-standalone.yaml`). The stack does not install Alertmanager; run your own there or change the address.
 
+## Export and daemon from the Vizier release
+
+The Pixie fork publishes an export service and a daemon with its Vizier release. `soc-aedx` installs that pair in namespace `aedx`. It stands in for steps 3 and 4 above: deploy one pair, not both.
+
+Pixie and the pair are one release, so install Pixie at the same version:
+
+```sh
+px deploy --vizier_version 0.14.20-aedx1 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+git clone https://github.com/k8sstormcenter/soc && cd soc
+skaffold deploy -m soc-aedx
+```
+
+This installs ClickHouse and the sensor as above, then the export (one Deployment) and the daemon (one per node). The daemon sends its rows to the export. Only the export logs in to ClickHouse.
+
+### Certificate login
+
+The export has no password. It logs in on ClickHouse's https port with a client certificate, and ClickHouse takes the user from the certificate's CN.
+
+`tree/clickhouse-lab/ensure-tls.sh` makes the certificates on every deploy that needs them:
+
+| Secret | Holds | Used by |
+|---|---|---|
+| `clickhouse/forensic-soc-db-tls` | server certificate, its key, the authority's certificate | ClickHouse, https port |
+| `aedx/adaptive-export-clickhouse-tls` | client certificate with CN `adaptive_export`, its key, the authority's certificate | the export |
+
+One authority signs both certificates and its key is deleted after signing. A further login therefore needs a new pair: when one of the two Secrets is missing, or the server's certificate ends within the renewal window, the script makes both anew and restarts ClickHouse and the export. A deploy with both Secrets in place and inside their validity changes nothing.
+
+If no deploy runs inside the renewal window, the certificates end and the export's logins fail. Run the script, or the deploy, to make a new pair:
+
+```sh
+sh tree/clickhouse-lab/ensure-tls.sh
+kubectl -n clickhouse get secret forensic-soc-db-tls -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -noout -enddate
+```
+
+### Settings
+
+In `tree/clickhouse-lab/installation.yaml`:
+
+| Setting | Value | Meaning |
+|---|---|---|
+| `https_port` | `8443` | The port of the certificate login. Without the server's Secret, ClickHouse starts and this port stays closed. |
+| `openSSL/server/verificationMode` | `strict` | A connection without a certificate of the authority ends in the handshake. |
+| `openSSL/server/disableProtocols` | `sslv2,sslv3,tlsv1,tlsv1_1` | TLS 1.2 and 1.3 remain. |
+| `adaptive_export/ssl_certificates/common_name` | `adaptive_export` | The export's user. The script puts this name into the client certificate. |
+| `adaptive_export/grants/query` | `GRANT CREATE TABLE, INSERT ON default.*` | All the export may do: make its tables in the `default` database and insert into them. |
+| `export_service/max_execution_time` | `30` | Seconds. The export gives up on a request after the same time. |
+| `export_service/max_memory_usage` | `1000000000` | Bytes per query. |
+
+The export's endpoint, user and database are read from these lines at deploy; they are not set a second time.
+
+In the environment of the deploy:
+
+| Variable | Default | Range | Meaning |
+|---|---|---|---|
+| `CH_TLS_DAYS` | `365` | 2 to 397 | Validity of the certificates in days. |
+| `CH_TLS_RENEW_DAYS` | `30` | 1 to `CH_TLS_DAYS` - 1 | A deploy this many days before the end makes a new pair. |
+| `CLUSTER_DOMAIN` | `cluster.local` | | The cluster's DNS domain, for the server certificate's names. |
+
+A value outside its range stops the deploy with an error.
+
+The other logins are unchanged: the sensor's log shipper and the analyst use their passwords on ports 8123 and 9000.
+
 ## Remove
 
 ```sh

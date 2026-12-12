@@ -26,6 +26,18 @@ spec:
       # bound total in-flight queries (default 100) so a burst can't peg the node;
       # the Live UI runs one query per widget, dx views have up to ~25 widgets
       max_concurrent_queries: "32"
+      # https port. A login on it is a client certificate: the certificate's CN
+      # names the ClickHouse user, and a connection without a certificate signed
+      # by ca.crt ends in the handshake. tree/clickhouse-lab/ensure-tls.sh makes
+      # the Secret these files come from; without it the server starts as before
+      # and the port stays closed.
+      https_port: "8443"
+      openSSL/server/certificateFile: /etc/clickhouse-server/tls/tls.crt
+      openSSL/server/privateKeyFile: /etc/clickhouse-server/tls/tls.key
+      openSSL/server/caConfig: /etc/clickhouse-server/tls/ca.crt
+      openSSL/server/loadDefaultCAFile: "false"
+      openSSL/server/verificationMode: strict
+      openSSL/server/disableProtocols: sslv2,sslv3,tlsv1,tlsv1_1
 
     profiles:
       # Default profile: user-level session settings
@@ -67,6 +79,13 @@ spec:
       ingest_service/async_insert_max_data_size: "10485760"
       ingest_service/async_insert_busy_timeout_ms: "200"
 
+      # Export: makes its own tables and inserts into them. Its client gives up
+      # on a request after 30 s; the server stops the query at the same time.
+      export_service/readonly: "0"
+      export_service/allow_ddl: "1"
+      export_service/max_execution_time: "30"
+      export_service/max_memory_usage: "1000000000"
+
     users:
       # Analyst user: SELECT only
       forensic_analyst/profile: forensic_analyst
@@ -79,6 +98,15 @@ spec:
       ingest_writer/password: changeme-ingest
       ingest_writer/networks/ip: "::/0"
       ingest_writer/quota: default
+
+      # Export user: no password. Its login is the client certificate with this
+      # CN, on the https port. It may make tables in the default database and
+      # insert into them, and nothing else.
+      adaptive_export/profile: export_service
+      adaptive_export/ssl_certificates/common_name: adaptive_export
+      adaptive_export/networks/ip: "::/0"
+      adaptive_export/quota: default
+      adaptive_export/grants/query: "GRANT CREATE TABLE, INSERT ON default.*"
 
   defaults:
     templates:
@@ -102,6 +130,15 @@ spec:
             limits:
               memory: 6Gi
               cpu: "3"
+          volumeMounts:
+          - name: tls
+            mountPath: /etc/clickhouse-server/tls
+            readOnly: true
+        volumes:
+        - name: tls
+          secret:
+            secretName: forensic-soc-db-tls
+            optional: true
 
     volumeClaimTemplates:
     - name: data-volume

@@ -58,6 +58,12 @@ deploy:
     # tree/clickhouse-lab/install.sh. Uses `kubectl wait` (server-side) so there
     # is no host sleep.
     hooks:
+      # The server's certificate for the https port and the export's client
+      # certificate, made before the installation mounts them.
+      before:
+        - host:
+            command: ["sh", "tree/clickhouse-lab/ensure-tls.sh"]
+            os: [linux, darwin]
       after:
         - host:
             command:
@@ -283,6 +289,82 @@ deploy:
                   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
                 kubectl -n honey create secret generic dx-metastasis-ch \
                   --from-literal=http-url="$CH_URL" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+            os: [linux, darwin]
+---
+# The export and the daemon of the Pixie fork's Vizier release, in namespace
+# aedx (tree/aedx). The export logs in to ClickHouse on the https port with the
+# client certificate tree/clickhouse-lab/ensure-tls.sh makes; the daemon sends
+# its rows to the export and holds no ClickHouse login.
+# Stands in for soc-adaptive-export and soc-dx: deploy one pair, not both.
+# Needs Pixie at the same release (see docs/install.md).
+apiVersion: skaffold/v4beta11
+kind: Config
+metadata:
+  name: soc-aedx
+requires:
+  - configs: [soc-clickhouse, soc-kubescape]
+resourceSelector:
+  deny:
+    - groupKind: DaemonSet.apps
+      labels: [".spec.template.metadata.labels", ".metadata.labels"]
+    - groupKind: Deployment.apps
+      labels: [".spec.template.metadata.labels", ".metadata.labels"]
+    - groupKind: Service
+      labels: [".metadata.labels"]
+manifests:
+  kustomize:
+    paths:
+      - tree/aedx
+deploy:
+  kubectl:
+    hooks:
+      before:
+        - host:
+            command:
+              - bash
+              - -c
+              - |
+                set -euo pipefail
+                ns=aedx
+                apply() { kubectl -n "$ns" create "$@" --dry-run=client -o yaml | kubectl apply -f - >/dev/null; }
+                have() { kubectl -n "$ns" get "$@" >/dev/null 2>&1; }
+                value() { kubectl -n "$1" get secret "$2" -o go-template="{{index .data \"$3\" | base64decode}}"; }
+                kubectl -n pl get secret pl-cluster-secrets >/dev/null 2>&1 \
+                  || { echo "ERROR: Pixie is not installed in namespace pl (see README)" >&2; exit 1; }
+                have secret adaptive-export-clickhouse-tls \
+                  || { echo "ERROR: no client certificate in $ns; run sh tree/clickhouse-lab/ensure-tls.sh" >&2; exit 1; }
+                # Where the export writes, read from the installation that defines
+                # the port, the user and the database it may write to.
+                chi=tree/clickhouse-lab/installation.yaml
+                port=$(sed -n 's|^ *https_port: *"\([0-9]*\)" *$|\1|p' "$chi")
+                user=$(sed -n 's|^ *adaptive_export/ssl_certificates/common_name: *\([A-Za-z_][A-Za-z0-9_]*\) *$|\1|p' "$chi")
+                database=$(sed -n 's|^ *adaptive_export/grants/query: *"GRANT .* ON \([A-Za-z_][A-Za-z0-9_]*\)\.\*" *$|\1|p' "$chi")
+                [ -n "$port" ] && [ -n "$user" ] && [ -n "$database" ] \
+                  || { echo "ERROR: $chi lacks the https port, the export's user or its grant" >&2; exit 1; }
+                apply configmap adaptive-export-clickhouse \
+                  --from-literal=endpoint="https://clickhouse-forensic-soc-db.clickhouse.svc.${CLUSTER_DOMAIN:-cluster.local}:$port" \
+                  --from-literal=database="$database" \
+                  --from-literal=user="$user"
+                # The token the daemon shows the export. Made once, then kept.
+                if ! have secret aedx-rows-token; then
+                  apply secret generic aedx-rows-token \
+                    --from-literal=token="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+                fi
+                # The daemon's keys for Pixie's and the sensor's streams on its node.
+                NS=honey sh tree/kubescape/ensure-direct-jwt.sh
+                apply secret generic dx-pem-direct \
+                  --from-literal=jwt-signing-key="$(value pl pl-cluster-secrets jwt-signing-key)"
+                apply secret generic node-agent-direct-jwt \
+                  --from-literal=key.pem="$(value honey node-agent-direct-jwt key.pem)"
+            os: [linux, darwin]
+      after:
+        - host:
+            command:
+              - bash
+              - -c
+              - |
+                kubectl -n aedx rollout status deployment/adaptive-export --timeout=120s \
+                  || { echo "ERROR: the export is not ready; kubectl -n aedx logs deploy/adaptive-export" >&2; exit 1; }
             os: [linux, darwin]
 ---
 # Entry point: `skaffold deploy -m soc-stack` deploys clickhouse -> kubescape.

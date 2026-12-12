@@ -27,6 +27,9 @@ for i in $(seq 1 40); do
   sleep 3
 done
 
+# Certificates for the https port and the export's login
+sh "$SCRIPT_DIR/ensure-tls.sh"
+
 # ClickHouse — apply and wait, with crash-loop recovery (stale PVC configs)
 kubectl apply -f "$SCRIPT_DIR/installation.yaml"
 CH_OK=false
