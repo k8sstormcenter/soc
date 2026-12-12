@@ -23,7 +23,7 @@ Kubernetes StormCenter is a security operations center (SOC) for Kubernetes that
 |---|---|
 | Runtime sensor (node-agent from the [Kubescape](https://kubescape.io) project) | Watches every container with eBPF and raises an alert when a workload does something outside its behavior profile. |
 | [Pixie](https://px.dev) | Records recent network traffic, DNS, database protocols, process events and stack traces on each node. |
-| Adaptive export and dx | When an alert fires, collect the matching Pixie data for the pods involved and link it into an evidence graph. |
+| Export and daemon (from the Pixie fork's Vizier release) | When an alert fires, collect the matching Pixie data for the pod involved and write it to ClickHouse. |
 | [ClickHouse](https://clickhouse.com) | Stores the evidence, in your cluster. |
 | Pixie cloud | Shows the [cockpit views](cockpit.html) in the browser. |
 
@@ -38,8 +38,8 @@ Kubernetes StormCenter is a security operations center (SOC) for Kubernetes that
 ## Get started
 
 1. [Install](install.html) Pixie and the stack on a test cluster.
-2. Read [How it works](how-it-works.html) to understand alerts, orders and evidence.
-3. Open the [cockpit views](cockpit.html) and start with **Host findings**.
+2. Read [How it works](how-it-works.html) to understand alerts and evidence.
+3. Read the [evidence in ClickHouse](evidence.html).
 4. If something does not come up, see [Troubleshooting](troubleshooting.html).
 
 The page [Governing agent-written code](adr-harness.html) shows the same stack used for a different purpose: checking whether code written by AI agents keeps a platform team's architecture rules.

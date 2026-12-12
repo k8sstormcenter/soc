@@ -3,7 +3,7 @@
 # `skaffold deploy -m soc-stack` brings up ClickHouse -> kubescape (in that
 # order) on k3s. node-agent alerts reach ClickHouse and dx over node-agent's
 # direct stream, which dx-daemon consumes; there is no log shipper. It is designed to be OVERLAID with:
-#   - Pixie's native Skaffold (the `pl` namespace: vizier + adaptive_export), and
+#   - Pixie's native Skaffold (the `pl` namespace: vizier), and
 #   - the bob java-poc apps Skaffold (bob/example/java-poc, the sample workloads).
 #
 # Ownership: this repo owns honey (kubescape/dx wiring) + clickhouse. It
@@ -58,8 +58,8 @@ deploy:
     # tree/clickhouse-lab/install.sh. Uses `kubectl wait` (server-side) so there
     # is no host sleep.
     hooks:
-      # The server's certificate for the https port and the export's client
-      # certificate, made before the installation mounts them.
+      # The server's certificate for the https port and one client certificate
+      # for each user, made before the installation mounts the server's.
       before:
         - host:
             command: ["sh", "tree/clickhouse-lab/ensure-tls.sh"]
@@ -181,121 +181,10 @@ deploy:
       apply: ["--server-side", "--force-conflicts"]
     # No node-agent restart: its rules watcher picks up the rawYaml rules live.
 ---
-# adaptive-export in pl, next to an installed Pixie (see README). Needs
-# PIXIE_API_KEY on the first run; later runs keep the stored secret.
-apiVersion: skaffold/v4beta11
-kind: Config
-metadata:
-  name: soc-adaptive-export
-resourceSelector:
-  deny:
-    - groupKind: DaemonSet.apps
-      labels: [".spec.template.metadata.labels", ".metadata.labels"]
-    - groupKind: Service
-      labels: [".metadata.labels"]
-manifests:
-  rawYaml:
-    - tree/adaptive-export/adaptive-export.yaml
-deploy:
-  kubectl:
-    defaultNamespace: pl
-    hooks:
-      before:
-        - host:
-            command:
-              - bash
-              - -c
-              - |
-                set -e
-                kubectl -n pl get secret pl-cluster-secrets >/dev/null 2>&1 \
-                  || { echo "ERROR: Pixie is not installed in namespace pl (see README)" >&2; exit 1; }
-                # PL_CLOUD_ADDR must carry an explicit port.
-                CA=$(kubectl -n pl get cm pl-cloud-config -o jsonpath='{.data.PL_CLOUD_ADDR}' 2>/dev/null || true)
-                case "$CA" in
-                  ""|*:*) ;;
-                  *) kubectl -n pl patch cm pl-cloud-config --type merge -p "{\"data\":{\"PL_CLOUD_ADDR\":\"$CA:443\"}}" ;;
-                esac
-                # Seed the secret only when a key is supplied; never overwrite a stored one with nothing.
-                API="${PIXIE_API_KEY:-${PX_API_KEY:-}}"
-                CH_DSN="${AE_CH_DSN:-ingest_writer:changeme-ingest@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9000/forensic_db}"
-                if [ -n "$API" ]; then
-                  kubectl -n pl create secret generic pl-adaptive-export-secrets \
-                    --from-literal=pixie-api-key="$API" \
-                    --from-literal=clickhouse-dsn="$CH_DSN" \
-                    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-                elif ! kubectl -n pl get secret pl-adaptive-export-secrets >/dev/null 2>&1; then
-                  echo "ERROR: export PIXIE_API_KEY (px api-key create) for the first deploy" >&2
-                  exit 1
-                fi
-                # A Service of this name left by the Pixie install selects no adaptive-export pod;
-                # apply merges selectors, so replace it.
-                HAVE=$(kubectl -n pl get svc adaptive-export-control -o jsonpath='{.spec.selector}' 2>/dev/null || true)
-                if [ -n "$HAVE" ] && [ "$HAVE" != '{"name":"adaptive-export"}' ]; then
-                  kubectl -n pl patch svc adaptive-export-control --type=json \
-                    -p='[{"op":"replace","path":"/spec/selector","value":{"name":"adaptive-export"}}]' >/dev/null
-                fi
-            os: [linux, darwin]
-      after:
-        - host:
-            command:
-              - bash
-              - -c
-              - |
-                for i in $(seq 1 20); do
-                  N=$(kubectl -n pl get endpointslice -l kubernetes.io/service-name=adaptive-export-control \
-                        -o jsonpath='{range .items[*]}{range .endpoints[*]}{.addresses[0]}{"\n"}{end}{end}' 2>/dev/null | grep -c . || true)
-                  [ "${N:-0}" -gt 0 ] && { echo "adaptive-export-control: $N endpoint(s)"; exit 0; }
-                  sleep 3
-                done
-                echo "ERROR: adaptive-export-control has no endpoints" >&2; exit 1
-            os: [linux, darwin]
----
-# dx-daemon in honey. Reads the Kubescape direct alert stream with the keypair
-# from tree/kubescape/ensure-direct-jwt.sh and writes to ClickHouse.
-apiVersion: skaffold/v4beta11
-kind: Config
-metadata:
-  name: soc-dx
-resourceSelector:
-  deny:
-    - groupKind: DaemonSet.apps
-      labels: [".spec.template.metadata.labels", ".metadata.labels"]
-    - groupKind: Service
-      labels: [".metadata.labels"]
-manifests:
-  rawYaml:
-    - tree/dx/dx-daemon.yaml
-deploy:
-  kubectl:
-    hooks:
-      before:
-        - host:
-            command:
-              - bash
-              - -c
-              - |
-                set -e
-                kubectl create ns honey --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-                NS=honey sh tree/kubescape/ensure-direct-jwt.sh
-                JWT=$(kubectl -n pl get secret pl-cluster-secrets -o jsonpath='{.data.jwt-signing-key}' | base64 -d)
-                CID=$(kubectl -n pl get secret pl-cluster-secrets -o jsonpath='{.data.cluster-id}' | base64 -d)
-                CA=$(kubectl -n pl get cm pl-cloud-config -o jsonpath='{.data.PL_CLOUD_ADDR}')
-                API=$(kubectl -n pl get secret pl-adaptive-export-secrets -o jsonpath='{.data.pixie-api-key}' 2>/dev/null | base64 -d)
-                CH_URL="${DX_CH_HTTP_URL:-http://ingest_writer:changeme-ingest@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8123/?database=forensic_db}"
-                kubectl -n honey create secret generic dx-vizier-direct \
-                  --from-literal=jwt-signing-key="$JWT" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-                kubectl -n honey create secret generic dx-pixie-auth \
-                  --from-literal=api-key="$API" --from-literal=cluster-id="$CID" --from-literal=cloud-addr="$CA" \
-                  --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-                kubectl -n honey create secret generic dx-metastasis-ch \
-                  --from-literal=http-url="$CH_URL" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-            os: [linux, darwin]
----
 # The export and the daemon of the Pixie fork's Vizier release, in namespace
 # aedx (tree/aedx). The export logs in to ClickHouse on the https port with the
 # client certificate tree/clickhouse-lab/ensure-tls.sh makes; the daemon sends
 # its rows to the export and holds no ClickHouse login.
-# Stands in for soc-adaptive-export and soc-dx: deploy one pair, not both.
 # Needs Pixie at the same release (see docs/install.md).
 apiVersion: skaffold/v4beta11
 kind: Config
@@ -379,10 +268,10 @@ requires:
   - configs: [soc-clickhouse, soc-kubescape]
 ---
 # Public install: `skaffold deploy -m soc-alpha` after Pixie (README, TL;DR).
-# clickhouse -> kubescape -> adaptive-export -> dx.
+# clickhouse -> kubescape -> the export and the daemon of the Vizier release.
 apiVersion: skaffold/v4beta11
 kind: Config
 metadata:
   name: soc-alpha
 requires:
-  - configs: [soc-clickhouse, soc-kubescape, soc-adaptive-export, soc-dx]
+  - configs: [soc-clickhouse, soc-kubescape, soc-aedx]

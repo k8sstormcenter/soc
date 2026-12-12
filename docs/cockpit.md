@@ -9,6 +9,9 @@ nav_order: 4
 1. TOC
 {:toc}
 
+{: .note }
+Most views on this page read ClickHouse tables that the earlier export and daemon wrote, and they log in with a password through the `clickhouse_dsn` argument. This install writes other tables (see [Evidence in ClickHouse](evidence.html)) and its ClickHouse takes certificate logins only, so those views show no data on a new install. `dx/kube_api`, `dx/websocket_data` and `dx/tls_handshakes` read Pixie's own tables and do not use ClickHouse.
+
 The cockpit is the Pixie UI in your browser. The SOC views are PxL scripts named `dx/<name>`; pick them in the **script** menu at the top left. Views that read the ClickHouse database in your cluster take a `clickhouse_dsn` argument.
 
 The time range is set by `start_time` at the top right. Most views show the last 6 hours. Exceptions: Evidence Graph and Proof Coverage show 7 days, Full-Chain 90 minutes, Process Forest 1 hour, Kubernetes API traffic and TLS handshakes 5 minutes.
@@ -22,11 +25,7 @@ The time range is set by `start_time` at the top right. Most views show the last
 
 ## Shadow traces: first all, then one
 
-Open `dx/shadow_trace` with `shadow_id` left empty, for example:
-
-```
-https://work.soc.k8sstormcenter.com/live/clusters/garden?clickhouse_dsn=forensic_analyst%3Achangeme-analyst%40clickhouse-forensic-soc-db.clickhouse.svc.cluster.local%3A9000%2Fforensic_db&container=&graph_leave_out=stack_trace&leave_out=stack_trace&live_window=-30m&script=dx%2Fshadow_trace&shadow_id=&start_time=-5m
-```
+Open `dx/shadow_trace` with `shadow_id` left empty.
 
 The **Shadows** table then lists every trace: when it opened, the last epoch, pod, container, rogue state, state, profile, workload kind, host and shadow ID.
 

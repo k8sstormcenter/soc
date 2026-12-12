@@ -15,7 +15,7 @@ Alpha software. Install it on a test cluster. The stack needs a lot of memory an
 ## What you need
 
 - A Kubernetes cluster. The stack is tested on k3s.
-- x86-64 (amd64) nodes. The dx image is built for amd64 only, so ARM64 nodes do not work yet.
+- x86-64 (amd64) nodes. ARM64 nodes are untested.
 - At least 7 GiB of memory per node. Pixie reserves 2 GiB on every node, and ClickHouse 2 GiB on one node.
 - About 60 GB of disk in a small setup. To use less, lower the volume sizes in the values files under `tree/`.
 - The kernel headers for the running kernel on every node (Pixie needs them).
@@ -24,7 +24,7 @@ Alpha software. Install it on a test cluster. The stack needs a lot of memory an
 
 ## 1. Install Pixie
 
-The cockpit runs in a Pixie cloud. The commands below use the public SOC cloud at `soc.k8sstormcenter.com`, where you create your own account on first login. To use your own Pixie cloud, set `PX_CLOUD_ADDR` to its address instead.
+Pixie registers with a Pixie cloud. The commands below use the public SOC cloud at `soc.k8sstormcenter.com`, where you create your own account on first login. To use your own Pixie cloud, set `PX_CLOUD_ADDR` to its address instead.
 
 Install the Pixie CLI and log in:
 
@@ -39,21 +39,17 @@ Deploy Pixie. The command depends on the kernel version of your nodes (`uname -r
 **Kernel older than 6.10:**
 
 ```sh
-px deploy --vizier_version 0.14.19-pemdq1 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+px deploy --vizier_version 0.14.20-aedx1 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 ```
 
 **Kernel 6.10 or newer.** The patch lowers a Pixie eBPF loop limit so that newer kernels load its programs:
 
 ```sh
-px deploy --vizier_version 0.14.19-pemdq1 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+px deploy --vizier_version 0.14.20-aedx1 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
 ```
 
-Create an API key. The next step needs it:
-
-```sh
-export PIXIE_API_KEY=$(px api-key create -s -d soc)
-```
+The version is the Vizier release that also publishes the export and the daemon of the next step, so Pixie and the two are one release.
 
 ## 2. Install the stack
 
@@ -66,29 +62,26 @@ This installs, in this order:
 
 | Step | Component | Namespace |
 |---|---|---|
-| 1 | ClickHouse operator and the forensic database `forensic-soc-db` with the `forensic_db` schema | `clickhouse` |
+| 1 | ClickHouse operator and the database `forensic-soc-db`, with its https port and the certificates for it | `clickhouse` |
 | 2 | Runtime sensor operator (k8sstormcenter build of the chart) with the SOC rule set and rule binding | `honey` |
-| 3 | Adaptive export, one per node, next to Pixie | `pl` |
-| 4 | dx-daemon, one per node | `honey` |
+| 3 | The export (one Deployment) and the daemon (one per node) of the Vizier release | `aedx` |
 
-The deploy stops with an error if Pixie is not installed in `pl`, or if `PIXIE_API_KEY` is not set on the first run. Later runs keep the stored key.
+The deploy stops with an error if Pixie is not installed in `pl`.
 
 Running `skaffold deploy -m soc-alpha` again changes nothing.
 
 ## 3. Check
 
 ```sh
-kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n clickhouse
-kubectl -n honey logs ds/dx-daemon --tail=20
+kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n aedx; kubectl get pods -n clickhouse
+kubectl -n aedx logs ds/dx-daemon --tail=20
 CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
-kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM forensic_db.kubescape_logs"
+kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM default.sample_alerts"
 ```
 
 All pods should be `Running`. The count grows once the sensor raises alerts.
 
-The dx tables stay empty until the first alert fires. That is expected: dx only collects evidence for alerts. See [How it works](how-it-works.html).
-
-Then open the Pixie cloud in your browser, select your cluster and pick a view whose name starts with `dx/`. See [Cockpit views](cockpit.html).
+The tables stay empty until the first alert fires. That is expected: the daemon only collects for alerts. See [How it works](how-it-works.html).
 
 ## Sensor only
 
@@ -100,39 +93,43 @@ skaffold deploy -m soc-kubescape -p standalone
 
 The node-agent then sends alerts to an Alertmanager at `alertmanager.honey.svc.cluster.local:9093` (set in `tree/kubescape/values-standalone.yaml`). The stack does not install Alertmanager; run your own there or change the address.
 
-## Export and daemon from the Vizier release
+## Certificate logins
 
-The Pixie fork publishes an export service and a daemon with its Vizier release. `soc-aedx` installs that pair in namespace `aedx`. It stands in for steps 3 and 4 above: deploy one pair, not both.
-
-Pixie and the pair are one release, so install Pixie at the same version:
-
-```sh
-px deploy --vizier_version 0.14.20-aedx1 --pem_memory_request 2Gi --pem_memory_limit 4Gi
-git clone https://github.com/k8sstormcenter/soc && cd soc
-skaffold deploy -m soc-aedx
-```
-
-This installs ClickHouse and the sensor as above, then the export (one Deployment) and the daemon (one per node). The daemon sends its rows to the export. Only the export logs in to ClickHouse.
-
-### Certificate login
-
-The export has no password. It logs in on ClickHouse's https port with a client certificate, and ClickHouse takes the user from the certificate's CN.
+The ClickHouse users this stack defines have no password. A client logs in on ClickHouse's https port with a client certificate, and ClickHouse takes the user from the certificate's CN.
 
 `tree/clickhouse-lab/ensure-tls.sh` makes the certificates on every deploy that needs them:
 
 | Secret | Holds | Used by |
 |---|---|---|
 | `clickhouse/forensic-soc-db-tls` | server certificate, its key, the authority's certificate | ClickHouse, https port |
-| `aedx/adaptive-export-clickhouse-tls` | client certificate with CN `adaptive_export`, its key, the authority's certificate | the export |
+| `aedx/adaptive-export-clickhouse-tls` | client certificate with CN `adaptive_export`, its key, the authority's certificate | the export; it may make its tables in the `default` database and insert into them |
+| `clickhouse/forensic-analyst-tls` | client certificate with CN `forensic_analyst`, its key, the authority's certificate | you, to read; the user is read-only |
 
-One authority signs both certificates and its key is deleted after signing. A further login therefore needs a new pair: when one of the two Secrets is missing, or the server's certificate ends within the renewal window, the script makes both anew and restarts ClickHouse and the export. A deploy with both Secrets in place and inside their validity changes nothing.
+One authority signs all certificates and its key is deleted after signing. A further login therefore needs a new set: when one of the Secrets is missing, or the server's certificate ends within the renewal window, the script makes all of them anew and restarts ClickHouse and the export. A deploy with every Secret in place and inside its validity changes nothing.
 
-If no deploy runs inside the renewal window, the certificates end and the export's logins fail. Run the script, or the deploy, to make a new pair:
+If no deploy runs inside the renewal window, the certificates end and the logins fail. Run the script, or the deploy, to make a new set:
 
 ```sh
 sh tree/clickhouse-lab/ensure-tls.sh
 kubectl -n clickhouse get secret forensic-soc-db-tls -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -noout -enddate
 ```
+
+### Read as the analyst
+
+```sh
+S="kubectl -n clickhouse get secret forensic-analyst-tls -o"
+$S 'jsonpath={.data.tls\.crt}' | base64 -d > analyst-tls.crt
+$S 'jsonpath={.data.tls\.key}' | base64 -d > analyst-tls.key
+$S 'jsonpath={.data.ca\.crt}' | base64 -d > analyst-ca.crt
+CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
+kubectl -n clickhouse port-forward "$CH" 8443:8443 &
+H=clickhouse-forensic-soc-db.clickhouse.svc.cluster.local
+curl --cacert analyst-ca.crt --cert analyst-tls.crt --key analyst-tls.key --resolve "$H:8443:127.0.0.1" \
+  -H 'X-ClickHouse-User: forensic_analyst' -H 'X-ClickHouse-SSL-Certificate-Auth: on' \
+  "https://$H:8443/?query=SELECT%20count()%20FROM%20default.sample_alerts"
+```
+
+The key file is a login. Delete it when you are done.
 
 ### Settings
 
@@ -140,11 +137,11 @@ In `tree/clickhouse-lab/installation.yaml`:
 
 | Setting | Value | Meaning |
 |---|---|---|
-| `https_port` | `8443` | The port of the certificate login. Without the server's Secret, ClickHouse starts and this port stays closed. |
+| `https_port` | `8443` | The port of the certificate logins. Without the server's Secret, ClickHouse starts and this port stays closed. |
 | `openSSL/server/verificationMode` | `strict` | A connection without a certificate of the authority ends in the handshake. |
 | `openSSL/server/disableProtocols` | `sslv2,sslv3,tlsv1,tlsv1_1` | TLS 1.2 and 1.3 remain. |
-| `adaptive_export/ssl_certificates/common_name` | `adaptive_export` | The export's user. The script puts this name into the client certificate. |
-| `adaptive_export/grants/query` | `GRANT CREATE TABLE, INSERT ON default.*` | All the export may do: make its tables in the `default` database and insert into them. |
+| `<user>/ssl_certificates/common_name` | the user's own name | Makes the user a certificate user. The script makes one certificate for each such line and stops if it has no Secret named for it. |
+| `adaptive_export/grants/query` | `GRANT CREATE TABLE, INSERT ON default.*` | All the export may do. |
 | `export_service/max_execution_time` | `30` | Seconds. The export gives up on a request after the same time. |
 | `export_service/max_memory_usage` | `1000000000` | Bytes per query. |
 
@@ -155,12 +152,17 @@ In the environment of the deploy:
 | Variable | Default | Range | Meaning |
 |---|---|---|---|
 | `CH_TLS_DAYS` | `365` | 2 to 397 | Validity of the certificates in days. |
-| `CH_TLS_RENEW_DAYS` | `30` | 1 to `CH_TLS_DAYS` - 1 | A deploy this many days before the end makes a new pair. |
+| `CH_TLS_RENEW_DAYS` | `30` | 1 to `CH_TLS_DAYS` - 1 | A deploy this many days before the end makes a new set. |
 | `CLUSTER_DOMAIN` | `cluster.local` | | The cluster's DNS domain, for the server certificate's names. |
 
 A value outside its range stops the deploy with an error.
 
-The other logins are unchanged: the sensor's log shipper and the analyst use their passwords on ports 8123 and 9000.
+Two accounts are not in that file and are not certificate users. The ClickHouse operator defines both:
+
+| Account | Login | Reach |
+|---|---|---|
+| `default` | no password | from inside the ClickHouse pod and the installation's own pods. The deploy uses it through `kubectl exec` to load the schema. |
+| `clickhouse_operator` | the operator chart's password | from the operator's pod address only. The operator has no setting for a client certificate. |
 
 ## Remove
 

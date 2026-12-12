@@ -61,4 +61,4 @@ done
 kubectl exec -i -n "$NS" "$CH_POD" -- clickhouse-client --multiquery < "$SCRIPT_DIR/schema.sql"
 
 
-echo "ClickHouse ready: $CHI (1x1) in ns/$NS | analyst:changeme-analyst | ingest:changeme-ingest"
+echo "ClickHouse ready: $CHI (1x1) in ns/$NS | logins by client certificate, see docs/install.md"
