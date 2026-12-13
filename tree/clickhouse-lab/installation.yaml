@@ -32,6 +32,9 @@ spec:
       # the Secret these files come from; without it the server starts as before
       # and the port stays closed.
       https_port: "8443"
+      # The native protocol over TLS, which the Pixie views speak. The same
+      # certificates and the same login as on the https port.
+      tcp_port_secure: "9440"
       openSSL/server/certificateFile: /etc/clickhouse-server/tls/tls.crt
       openSSL/server/privateKeyFile: /etc/clickhouse-server/tls/tls.key
       openSSL/server/caConfig: /etc/clickhouse-server/tls/ca.crt
@@ -78,7 +81,7 @@ spec:
       # listed here with ssl_certificates/common_name.
 
       # Analyst user: SELECT only. Its certificate is the Secret
-      # clickhouse/forensic-analyst-tls. The grant is written out: without
+      # pl/clickhouse-client-tls, which the Vizier mounts for the views. The grant is written out: without
       # one ClickHouse grants a user every privilege (SHOW GRANTS listed
       # ALTER, DROP, TRUNCATE, SYSTEM and KILL QUERY for it), and the profile
       # alone stood between the login and those.

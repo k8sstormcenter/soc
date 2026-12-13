@@ -3,10 +3,12 @@
 # always lets a pod's own node reach it, so the kubelet's probes pass and a
 # process on that node is not held back by these.
 #
-# ClickHouse: the https port for every pod, where a login is a client
-# certificate; the plain http port for the operator alone, which has no
-# setting for a certificate. The native port 9000 and the interserver port
-# 9009 are closed to other pods. The deploy loads the schema through
+# ClickHouse: the two TLS ports for every pod, https and native, where a
+# login is a client certificate. Pixie's collectors read through the native
+# one from the network of their node, so no pod selector can name them.
+# The plain http port is for the operator alone, which has no setting for a
+# certificate. The plain native port 9000 and the interserver port 9009 are
+# closed to other pods. The deploy loads the schema through
 # kubectl exec, inside the pod, which no policy touches.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -23,6 +25,8 @@ spec:
   - ports:
     - protocol: TCP
       port: 8443
+    - protocol: TCP
+      port: 9440
   - from:
     - podSelector:
         matchLabels:
