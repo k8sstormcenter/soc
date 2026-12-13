@@ -113,7 +113,9 @@ deploy:
 apiVersion: skaffold/v4beta11
 kind: Config
 metadata:
-  name: soc-kubescape
+  name: soc-kubescape-chart
+# The sensor's chart, installed by helm and by nothing else. soc-kubescape
+# requires it and adds the rules.
 # skaffold stamps a fresh skaffold.dev/run-id on what it deploys. On a pod
 # template that is a template change, so an unchanged tree rolled every pod on
 # every deploy. Denied here so a repeated deploy changes nothing; a new image
@@ -141,11 +143,6 @@ manifests:
         createNamespace: true
         valuesFiles:
           - tree/kubescape/values.yaml
-  rawYaml:
-    # soc owns the runtime rule set + binding (helm's alertCRD.installDefault is
-    # false in values.yaml), so our enabled flags win instead of racing helm.
-    - tree/kubescape/default-rules.yaml
-    - tree/kubescape/rule-alert-binding.yaml
 profiles:
   # Standalone consumers (bob's demos) have no ClickHouse/dx path, so the
   # alerts have to reach an Alertmanager or nothing observes them.
@@ -170,6 +167,31 @@ deploy:
         - host:
             command: ["sh", "tree/kubescape/retire-vector.sh"]
             os: [linux, darwin]
+---
+apiVersion: skaffold/v4beta11
+kind: Config
+metadata:
+  name: soc-kubescape
+# The rules and their binding, applied with kubectl. The chart is its own
+# module: with both in one module skaffold installed the chart with helm and
+# then applied its rendered manifests again with kubectl. The chart has a
+# ConfigMap that cannot be changed once made, skaffold writes its last line
+# without the newline in that second apply, and the deploy stopped there.
+requires:
+  - configs: [soc-kubescape-chart]
+    activeProfiles:
+      - name: standalone
+        activatedBy: [standalone]
+manifests:
+  rawYaml:
+    # soc owns the runtime rule set + binding (helm's alertCRD.installDefault is
+    # false in values.yaml), so our enabled flags win instead of racing helm.
+    - tree/kubescape/default-rules.yaml
+    - tree/kubescape/rule-alert-binding.yaml
+profiles:
+  # Passed on to the chart's module, which holds the values.
+  - name: standalone
+deploy:
   kubectl:
     flags:
       apply: ["--server-side", "--force-conflicts"]
