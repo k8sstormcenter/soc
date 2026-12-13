@@ -5,13 +5,13 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-- https://github.com/k8sstormcenter/pixie//k8s/aedx?ref=release/vizier/v0.14.20-aedx2
+- https://github.com/k8sstormcenter/pixie//k8s/aedx?ref=release/vizier/v0.14.20-aedx3
 images:
 - name: vizier-adaptive_export_server_image
   newName: ghcr.io/k8sstormcenter/vizier-adaptive_export_server_image
-  newTag: 0.14.20-aedx2
-  digest: sha256:2d60a21c6bd1ff5f1a75b54e7f6c4ed555d3cb72d1a954fe1c58c86d5ab566bc
+  newTag: 0.14.20-aedx3
+  digest: sha256:8b0af0d0d86f77c0e7a1a25d8219805d10470c31fb55f2d9e399d86196a18e80
 - name: vizier-dx_daemon_image
   newName: ghcr.io/k8sstormcenter/vizier-dx_daemon_image
-  newTag: 0.14.20-aedx2
-  digest: sha256:1190b0d0f909d68b513194553bfeb1ad3a88258bead6651f60a3cadd684db302
+  newTag: 0.14.20-aedx3
+  digest: sha256:de74e699660a0ad0a17537231fe266521135b3c2850866b52ecd5198db75f46e
