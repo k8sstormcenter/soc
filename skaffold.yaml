@@ -54,6 +54,13 @@ deploy:
     flags:
       apply: ["--server-side", "--force-conflicts"]
     hooks:
+      # The server's certificate for the TLS port and the analyst's client
+      # certificate, made before the installation mounts the server's. A set
+      # from another authority is left as it is.
+      before:
+        - host:
+            command: ["sh", "tree/clickhouse-lab/ensure-tls.sh"]
+            os: [linux, darwin]
       after:
         - host:
             command:

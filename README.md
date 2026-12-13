@@ -66,7 +66,7 @@ This branch (`lts`) installs these versions:
 
 | Component | Version |
 |---|---|
-| Pixie (vizier) | `0.14.19-anc10` |
+| Pixie (vizier) | `0.14.20-aedx3` |
 | Kubescape operator chart | `1.41.0-duckling248`, public images `docker.io/billofbehavior/bob-daemon` and `docker.io/billofbehavior/bob-keeper` (this release only, no pull credential) |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.73-7020998` |
 | dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc91` |
@@ -83,8 +83,7 @@ and `tree/dx/dx-daemon.yaml`; the chart version is pinned in `skaffold.yaml`.
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-anc10 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
-  --pem_flags PX_STIRLING_ENABLE_TLS_TRACING=1,PX_STIRLING_ENABLE_WEBSOCKET_TRACING=1,PX_DEPLOY_UPROBES_ON_HOST_PROCESSES=true,PX_TRACE_STATIC_TLS_BINARIES=true,PX_DEBUG_TLS_SOURCES=false
+px deploy --vizier_version 0.14.20-aedx3 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
 
@@ -93,8 +92,7 @@ export PIXIE_API_KEY=$(px api-key create -s -d soc)
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-anc10 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
-  --pem_flags PX_STIRLING_ENABLE_TLS_TRACING=1,PX_STIRLING_ENABLE_WEBSOCKET_TRACING=1,PX_DEPLOY_UPROBES_ON_HOST_PROCESSES=true,PX_TRACE_STATIC_TLS_BINARIES=true,PX_DEBUG_TLS_SOURCES=false \
+px deploy --vizier_version 0.14.20-aedx3 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```

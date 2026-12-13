@@ -27,6 +27,9 @@ for i in $(seq 1 40); do
   sleep 3
 done
 
+# Certificates for the TLS port, before the installation mounts the server's
+sh "$SCRIPT_DIR/ensure-tls.sh"
+
 # ClickHouse — apply and wait, with crash-loop recovery (stale PVC configs)
 kubectl apply -f "$SCRIPT_DIR/installation.yaml"
 CH_OK=false
@@ -56,4 +59,4 @@ done
 
 
 
-echo "ClickHouse ready: $CHI (1x1) in ns/$NS | analyst:changeme-analyst | ingest:changeme-ingest"
+echo "ClickHouse ready: $CHI (1x1) in ns/$NS | analyst: certificate login | ingest:changeme-ingest"

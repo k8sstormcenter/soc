@@ -26,7 +26,8 @@ spec:
       # bound total in-flight queries (default 100) so a burst can't peg the node;
       # the Live UI runs one query per widget, dx views have up to ~25 widgets
       max_concurrent_queries: "32"
-      # optional: native protocol over TLS; logins by client-certificate CN
+      # native protocol over TLS; logins by client-certificate CN. The views
+      # read through it.
       tcp_port_secure: "9440"
       openSSL/server/certificateFile: /etc/clickhouse-server/tls-native/tls.crt
       openSSL/server/privateKeyFile: /etc/clickhouse-server/tls-native/tls.key
@@ -75,9 +76,11 @@ spec:
       ingest_service/async_insert_busy_timeout_ms: "200"
 
     users:
-      # Analyst user: SELECT only
+      # Analyst user: SELECT only. No password: the login is a client
+      # certificate with this CN on the TLS port. tree/clickhouse-lab/ensure-tls.sh
+      # places it in pl/clickhouse-client-tls, which the Vizier mounts for the views.
       forensic_analyst/profile: forensic_analyst
-      forensic_analyst/password: changeme-analyst
+      forensic_analyst/ssl_certificates/common_name: forensic_analyst
       forensic_analyst/networks/ip: "::/0"
       forensic_analyst/quota: default
 
