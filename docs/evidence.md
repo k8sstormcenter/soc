@@ -13,10 +13,10 @@ The export writes to `forensic_db` in `clickhouse/forensic-soc-db`. Schema is al
 
 ## Tables
 
-| Line | Tables |
+| Scope | Tables |
 |---|---|
-| `main` | `sample_alerts`, `conn_stats`, `dns_events`, `http_events` |
-| Research branch (`lts`) | Adds `alerts`, `kubescape_logs`, `kubescape_profiles`, `kubescape_trust`, `adaptive_attribution`, `dentry_cache`, `tls_events`, `redis_events`, `pgsql_events`, `mysql_events`, `mongodb_events`, `cql_events`, `amqp_events`, `kafka_events.beta`, `stack_trace`, `dx_nsswitch`, `creds_change` |
+| Default export | `sample_alerts`, `conn_stats`, `dns_events`, `http_events` |
+| Extended tables | `alerts`, `kubescape_logs`, `kubescape_profiles`, `kubescape_trust`, `adaptive_attribution`, `dentry_cache`, `tls_events`, `redis_events`, `pgsql_events`, `mysql_events`, `mongodb_events`, `cql_events`, `amqp_events`, `kafka_events.beta`, `stack_trace`, `dx_nsswitch`, `creds_change` |
 
 Tables stay empty until the first alert fires.
 
@@ -36,7 +36,7 @@ SELECT rule_id, count() FROM forensic_db.sample_alerts GROUP BY rule_id ORDER BY
 DESCRIBE TABLE forensic_db.conn_stats;
 ```
 
-## Example evidence (`lts`, Redis CVE-2022-0543)
+## Example evidence (Redis CVE-2022-0543)
 
 ```
 dentry_cache          redis-server  redis  R proc/self/stat  +  sh bash getent whoami cat

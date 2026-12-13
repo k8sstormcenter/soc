@@ -40,7 +40,7 @@ Kubernetes StormCenter is a security operations center (SOC) for Kubernetes that
 1. [Install](install.html) Pixie and the stack on a test cluster.
 2. Read [How it works](how-it-works.html) to understand alerts and evidence.
 3. Read the [evidence in ClickHouse](evidence.html).
-4. Read about the [research branch (`lts`)](research-branch.html) for mTLS architecture diagrams, data flow, and SBOB delta suggestions.
+4. Read [Architecture](architecture.html) for ClickHouse mTLS, node-local data flow, and SBOB delta suggestions.
 5. If something does not come up, see [Troubleshooting](troubleshooting.html).
 
 The page [Governing agent-written code](adr-harness.html) shows the same stack used for a different purpose: checking whether code written by AI agents keeps a platform team's architecture rules.

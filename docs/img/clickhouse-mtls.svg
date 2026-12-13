@@ -21,7 +21,7 @@
   <rect width="980" height="460" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
 
   <!-- Title -->
-  <text x="32" y="38" font-size="19" font-weight="700" fill="#0f172a">ClickHouse Certificate Authentication (mTLS) — lts Research Branch</text>
+  <text x="32" y="38" font-size="19" font-weight="700" fill="#0f172a">ClickHouse Certificate Authentication (mTLS)</text>
   <text x="32" y="58" font-size="12.5" fill="#475569">No passwords, no plaintext ports. Every client authenticates by X.509 client certificate CN signed by a one-shot CA.</text>
 
   <!-- One-shot CA Banner -->

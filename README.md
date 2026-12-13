@@ -56,11 +56,6 @@ These charts and kustomize artefacts contain alpha-builds. Do NOT use in product
 
 ## Install
 
-### Branches: `main` and `lts` (research branch)
-
-- **`main`** installs the minimal end-to-end baseline (`Vizier 0.14.20-aedx5`, ClickHouse with native TLS and client-certificate logins, the runtime sensor, and a minimal export/daemon writing `sample_alerts`, `conn_stats`, `dns_events`, and `http_events`). Extend it with your own export rules, ClickHouse tables, and PxL views on top of [k8sstormcenter/pixie](https://github.com/k8sstormcenter/pixie).
-- **`lts` (research branch)** runs the multi-table adaptive export, `bob-daemon` (`profiles.sbob`) governance views, and `dx`. See [Research branch (`lts`)](docs/research-branch.md).
-
 This stack needs a lot (meaning A LOT) of space, it is not performance or memory optimized at this point in time. If you have too many events, it may OOM. The ktls probes, that intercept the k8s-api traffic especially should be turned off unless an external storage-sink is configured (it gets large)
 
 ### TL;DR 

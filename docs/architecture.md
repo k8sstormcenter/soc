@@ -1,25 +1,23 @@
 ---
-title: Research branch (lts)
+title: Architecture
 nav_order: 4
 ---
 
-# Research branch (`lts`)
+# Architecture
 {: .no_toc }
 
 1. TOC
 {:toc}
 
-`main` installs the minimal baseline (`sample_alerts`, `conn_stats`, `dns_events`, `http_events`) that you can extend yourself. The **`lts` research branch** runs the multi-table adaptive export, `bob-daemon` (`profiles.sbob`) governance views, and `dx`.
-
 ## ClickHouse mTLS
 
-`clickhouse-forensic-soc-db` exposes only `:9440` (native TLS) and `:8443` (HTTPS)—no passwords, no plaintext ports. `tree/clickhouse-lab/ensure-tls.sh` mints a one-shot CA (discarding `ca.key`) and writes four Secrets:
+`clickhouse-forensic-soc-db` exposes only `:9440` (native TLS) and `:8443` (HTTPS)—no passwords, no plaintext ports. `tree/clickhouse-lab/ensure-tls.sh` mints a one-shot CA (discarding `ca.key`) and writes the certificate Secrets:
 
 | Secret | Namespace | CN / User | Port | Access |
 |---|---|---|---|---|
 | `forensic-soc-db-tls` | `clickhouse` | Server | `9440`, `8443` | Server TLS cert & CA |
 | `clickhouse-client-tls` | `pl` | `forensic_analyst` | `9440` | `vizier-pem` read-only (`SELECT`, filtered by `PL_NODE_NAME`) |
-| `adaptive-export-clickhouse-tls` | `pl` | `ingest_writer` | `9440` | `adaptive-export` sole writer (`DDL` + `INSERT` on `forensic_db.*`) |
+| `adaptive-export-clickhouse-tls` | `pl` / `aedx` | `ingest_writer` | `9440` | `adaptive-export` sole writer (`DDL` + `INSERT` on `forensic_db.*`) |
 | `dx-clickhouse-tls` | `honey` | `dx_reader` | `8443` | `dx-daemon` read-only (`SELECT` on `forensic_db.*`) |
 
 ![ClickHouse Certificate Authentication (mTLS)](img/clickhouse-mtls.svg)
@@ -28,7 +26,7 @@ nav_order: 4
 
 1. **`bob-daemon` → `dx-daemon` (`bob-daemon-direct`, `:50405`):** signed ECDSA JWT alert stream (`node-agent-direct-jwt`). `dx-daemon` also syncs `profiles.sbob` (`RuntimeProfile`) and `bob-daemon-bundle-policy`.
 2. **`vizier-pem` → `adaptive-export` (`pem-direct`, `$(HOST_IP):50305`):** `dx-daemon` hands off capture orders and sensor rows to the co-located `adaptive-export` on `:9100` (`internalTrafficPolicy: Local`). `adaptive-export` pulls the matching eBPF window from the same node's `vizier-pem`.
-3. **Single writer (`adaptive-export`, `:9440` mTLS):** writes both sensor/dx tables (`alerts`, `kubescape_logs`, `kubescape_profiles`, `kubescape_trust`, `adaptive_attribution`) and Pixie telemetry (`http_events`, `dns_events`, `tls_events`, `conn_stats`, `redis_events`, `pgsql_events`, `dentry_cache`, `stack_trace`, `dx_nsswitch`, ...).
+3. **Single writer (`adaptive-export`, `:9440` mTLS):** writes sensor/alert tables and Pixie telemetry (`http_events`, `dns_events`, `tls_events`, `conn_stats`, `redis_events`, `pgsql_events`, `dentry_cache`, `stack_trace`, `dx_nsswitch`, ...) into `forensic_db`.
 4. **UI views (`vizier-pem`, `:9440` mTLS):** reads `forensic_db` as `forensic_analyst`, selecting each node's rows by `PL_NODE_NAME` (`spec.nodeName`).
 
 ![Node-Local Write and Read Path](img/pem-bob-write-path.svg)

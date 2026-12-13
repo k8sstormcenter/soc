@@ -12,9 +12,6 @@ nav_order: 2
 {: .warning }
 Alpha software. Install it on a test cluster. The stack needs a lot of memory and disk and is not optimised yet: with many events, pods can run out of memory.
 
-{: .note }
-**Branches:** `main` installs the minimal baseline (`sample_alerts`, `conn_stats`, `dns_events`, `http_events`) that you can extend with your own export rules, tables, and views. For the multi-table adaptive export, `bob-daemon` (`profiles.sbob`) governance views, and mTLS architecture diagrams, see the [research branch (`lts`)](research-branch.html).
-
 ## What you need
 
 - A Kubernetes cluster. The stack is tested on k3s.
