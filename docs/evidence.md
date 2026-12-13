@@ -9,7 +9,7 @@ nav_order: 5
 1. TOC
 {:toc}
 
-The export writes to the database `forensic_db` of the ClickHouse installation `forensic-soc-db` in the namespace `clickhouse`. The cockpit views read the same database. An install made with an earlier version has its rows in the database `default`; they stay there.
+The export writes to the database `forensic_db` of the ClickHouse installation `forensic-soc-db` in the namespace `clickhouse`. The cockpit views read the same database.
 
 {: .note }
 The table layout is alpha and can change between versions. Treat queries against it as throwaway.
