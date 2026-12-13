@@ -1,0 +1,17 @@
+# The export and the daemon as the Pixie fork ships them with its Vizier
+# release. The manifests come from the release's tag; the images are that
+# release's, pinned by digest. Their settings are made by the soc-aedx module
+# in skaffold.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- https://github.com/k8sstormcenter/pixie//k8s/aedx?ref=release/vizier/v0.14.20-aedx2
+images:
+- name: vizier-adaptive_export_server_image
+  newName: ghcr.io/k8sstormcenter/vizier-adaptive_export_server_image
+  newTag: 0.14.20-aedx2
+  digest: sha256:2d60a21c6bd1ff5f1a75b54e7f6c4ed555d3cb72d1a954fe1c58c86d5ab566bc
+- name: vizier-dx_daemon_image
+  newName: ghcr.io/k8sstormcenter/vizier-dx_daemon_image
+  newTag: 0.14.20-aedx2
+  digest: sha256:1190b0d0f909d68b513194553bfeb1ad3a88258bead6651f60a3cadd684db302

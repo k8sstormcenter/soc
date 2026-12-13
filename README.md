@@ -65,7 +65,7 @@ the running kernel (pixie) and nodes with at least
 7 GiB memory: Pixie reserves 2 GiB on every node and ClickHouse 2 GiB on one. Make sure that you have enough disk space on
 the machines (~60GB in a small setup, or change the sizes in the values)
 
-ARM64 nodes are not supported at the moment (the dx image is built for amd64 only)
+ARM64 nodes are untested.
 
 1. Pixie, with your own account (sign up in the browser on first login):
 
@@ -75,8 +75,7 @@ ARM64 nodes are not supported at the moment (the dx image is built for amd64 onl
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-pemdq1 --pem_memory_request 2Gi --pem_memory_limit 4Gi
-export PIXIE_API_KEY=$(px api-key create -s -d soc)
+px deploy --vizier_version 0.14.20-aedx2 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 ```
 
 ##### For newer kernels 
@@ -84,11 +83,10 @@ export PIXIE_API_KEY=$(px api-key create -s -d soc)
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-pemdq1 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+px deploy --vizier_version 0.14.20-aedx2 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
-export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
-2. Everything else (ClickHouse, Kubescape, adaptive-export, dx):
+2. Everything else (ClickHouse, Kubescape, the export and the daemon of the same Vizier release):
 
 ```sh
 git clone https://github.com/k8sstormcenter/soc && cd soc
@@ -98,10 +96,10 @@ skaffold deploy -m soc-alpha
 3. Check:
 
 ```sh
-kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n clickhouse
-kubectl -n honey logs ds/dx-daemon --tail=20
+kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n aedx; kubectl get pods -n clickhouse
+kubectl -n aedx logs ds/dx-daemon --tail=20
 CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
-kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM forensic_db.kubescape_logs"
+kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM default.sample_alerts"
 ```
 
 Running `skaffold deploy -m soc-alpha` again changes nothing. Kubescape alone,
@@ -116,8 +114,12 @@ without ClickHouse and Pixie: `skaffold deploy -m soc-kubescape -p standalone`.
 
 ## Evidence in ClickHouse 
 
-Kubescape fires the alert; the Adaptive Export writes the correlated Pixie
-evidence to `forensic_db`. 
+Kubescape fires the alert; the daemon reads the matching Pixie rows of the pod and
+the export writes them to ClickHouse: `sample_alerts`, `conn_stats`, `dns_events`
+and `http_events` in the database `default`. The ClickHouse users of the stack
+have no password; a login is a client certificate (see docs/install.md).
+
+The lines below are from the earlier export, which wrote more tables:
 
 ```
 dc_snoop              redis-server  redis  R proc/self/stat   +  sh bash getent whoami cat  (attack exec)

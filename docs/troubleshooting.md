@@ -13,32 +13,34 @@ nav_order: 6
 
 The stack needs Pixie first. Do [step 1 of the install](install.html#1-install-pixie), then run `skaffold deploy -m soc-alpha` again.
 
-## `ERROR: export PIXIE_API_KEY (px api-key create) for the first deploy`
+## `ERROR: the export is not ready`
 
-The first deploy stores your Pixie API key in the cluster. Create one and run the deploy again:
+The export answers as ready only after its ClickHouse login worked and its tables exist. Read its log:
 
 ```sh
-export PIXIE_API_KEY=$(px api-key create -s -d soc)
-skaffold deploy -m soc-alpha
+kubectl -n aedx logs deploy/adaptive-export --tail=50
 ```
 
-## `ERROR: adaptive-export-control has no endpoints`
+If the log shows a failed login or a certificate error, look at the certificates in the next entry.
 
-The adaptive export pods (one per node) did not become ready within a minute. Look at them:
+## A ClickHouse login fails with a certificate error
+
+The certificates are valid for a year and a deploy inside the last 30 days makes a new set. If no deploy ran in that time, they have ended. Make a new set; ClickHouse and the export restart with it:
 
 ```sh
-kubectl -n pl get pods | grep adaptive-export
-kubectl -n pl logs ds/adaptive-export --tail=50
+sh tree/clickhouse-lab/ensure-tls.sh
 ```
 
-## The dx tables are empty
+The same command repairs a deleted certificate Secret. See [Certificate logins](install.html#certificate-logins).
 
-On a quiet cluster this is expected. dx only collects evidence when an alert fires, and the sensor only raises alerts after it has learned a workload's profile (at least 10 minutes after the workload starts). Wait for the learning period, then do something the workload never did during learning, for example start a shell in its container. The tables fill within about a minute of the alert.
+## The tables are empty
 
-If alerts arrive in `kubescape_logs` but the dx tables stay empty, read the dx log:
+On a quiet cluster this is expected. The daemon only collects when an alert fires, and the sensor only raises alerts after it has learned a workload's profile (at least 10 minutes after the workload starts). Wait for the learning period, then do something the workload never did during learning, for example start a shell in its container.
+
+If `sample_alerts` stays empty after an alert, read the daemon's log:
 
 ```sh
-kubectl -n honey logs ds/dx-daemon --tail=50
+kubectl -n aedx logs ds/dx-daemon --tail=50
 ```
 
 ## Pixie runs but shows no data on a new kernel
@@ -52,10 +54,6 @@ The nodes have too little memory. Pixie reserves 2 GiB on every node and ClickHo
 ## The disk fills up
 
 A small setup needs about 60 GB. Lower the volume sizes in the values files under `tree/`, or add disk.
-
-## `PL_CLOUD_ADDR` without a port
-
-The adaptive export needs the Pixie cloud address with an explicit port. The deploy adds `:443` to `PL_CLOUD_ADDR` in the `pl-cloud-config` ConfigMap if it is missing; you do not need to do anything.
 
 ## Still stuck
 
