@@ -128,6 +128,8 @@ spec:
           port: 9000
         - name: tls-native
           port: 9440
+        - name: https
+          port: 8443
 
     podTemplates:
     - name: forensic-pod
