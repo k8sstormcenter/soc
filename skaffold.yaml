@@ -41,11 +41,23 @@ manifests:
         version: 0.26.0
         namespace: clickhouse
         createNamespace: true
+        # The chart's own Secret for the operator's ClickHouse login has a
+        # password that is printed in its values file. It is not made;
+        # tree/clickhouse-lab/ensure-operator-login.sh makes the Secret with
+        # a random password before the chart is installed.
+        setValues:
+          secret.create: false
   rawYaml:
     - tree/clickhouse-lab/keeper.yaml
     - tree/clickhouse-lab/installation.yaml
+    - tree/clickhouse-lab/network-policies.yaml
 deploy:
-  helm: {}
+  helm:
+    hooks:
+      before:
+        - host:
+            command: ["sh", "tree/clickhouse-lab/ensure-operator-login.sh"]
+            os: [linux, darwin]
   kubectl:
     # Server-side apply: the altinity operator ships a CRD bundle whose ConfigMap
     # exceeds the 262144-byte client-side last-applied-configuration annotation
