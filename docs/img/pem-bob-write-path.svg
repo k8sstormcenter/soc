@@ -65,7 +65,7 @@
   <!-- vizier-pem -->
   <g filter="url(#sh)">
     <rect x="58" y="328" width="232" height="132" rx="9" fill="#ffffff" stroke="#0f766e" stroke-width="1.6"/>
-    <text x="72" y="350" font-size="14" font-weight="700" fill="#134e4a">vizier-pem (chtls3)</text>
+    <text x="72" y="350" font-size="14" font-weight="700" fill="#134e4a">vizier-pem</text>
     <text x="72" y="368" font-size="11.5" fill="#475569">24h node-local protocol buffer</text>
     <text x="72" y="386" font-size="11" fill="#475569">• HTTP, DNS, TLS, WS, Redis, Conn</text>
     <text x="72" y="402" font-size="11" fill="#475569">• Stack traces &amp; process events</text>
@@ -108,24 +108,23 @@
     <text x="720" y="172" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• alerts</text>
     <text x="720" y="188" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• kubescape_logs</text>
     <text x="720" y="204" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• kubescape_profiles</text>
-    <text x="720" y="220" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• kubescape_rogueartifacts</text>
-    <text x="720" y="236" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• kubescape_trust</text>
-    <text x="720" y="252" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• adaptive_attribution</text>
-    <text x="720" y="268" font-size="10" fill="#9a3412">(handed off to AE over :9100)</text>
+    <text x="720" y="220" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• kubescape_trust</text>
+    <text x="720" y="236" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• adaptive_attribution</text>
+    <text x="720" y="256" font-size="10" fill="#9a3412">(handed off to AE over :9100)</text>
 
     <!-- Group 2: Pixie telemetry tables -->
     <rect x="708" y="288" width="268" height="128" rx="8" fill="#eff6ff" stroke="#93c5fd"/>
     <text x="720" y="308" font-size="12" font-weight="700" fill="#1e3a8a">From pem-direct (vizier-pem)</text>
     <text x="720" y="326" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• http_events, dns_events</text>
-    <text x="720" y="342" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• tls_events, websocket_events</text>
-    <text x="720" y="358" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• conn_stats, redis_events</text>
-    <text x="720" y="374" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• stack_trace, dc_snoop, ...</text>
+    <text x="720" y="342" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• tls_events, conn_stats</text>
+    <text x="720" y="358" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• redis_events, pgsql_events</text>
+    <text x="720" y="374" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• dentry_cache, stack_trace, ...</text>
     <text x="720" y="398" font-size="10.5" fill="#1e40af">(captured per correlated alert window)</text>
 
     <!-- Views Readback -->
     <rect x="708" y="428" width="268" height="50" rx="8" fill="#f0fdfa" stroke="#5eead4"/>
     <text x="720" y="447" font-size="11.5" font-weight="700" fill="#115e59">SOC Cloud UI Views (read via PEM)</text>
-    <text x="720" y="465" font-size="10.5" fill="#134e4a">shadow_trace · rogue_state · signatures</text>
+    <text x="720" y="465" font-size="10.5" fill="#134e4a">shadow_trace · shadow_profiles · signatures</text>
   </g>
 
   <!-- Arrow: adaptive-export -> ClickHouse (:9440 mTLS write) -->

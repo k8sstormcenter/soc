@@ -56,14 +56,6 @@ These charts and kustomize artefacts contain alpha-builds. Do NOT use in product
 
 ## Install
 
-### Public release (`main`) vs. private line (`lts`)
-
-This branch (`main`) is the **public reference release**. It installs a working, end-to-end minimal pipeline (`Vizier 0.14.20-aedx5`, ClickHouse with native TLS and client-certificate logins, the runtime sensor, and a minimal open export/daemon writing `sample_alerts`, `conn_stats`, `dns_events`, and `http_events`).
-
-On its own, the public release is intentionally minimal—it is not a turnkey SOC out of the box. You can use it in two ways:
-- **Extend it yourself:** build your own export rules, additional ClickHouse tables, correlation logic, and PXL views on top of the open [k8sstormcenter/pixie](https://github.com/k8sstormcenter/pixie) fork and this `skaffold` stack.
-- **Ask for the private line (`lts`):** if you want the full correlation daemon (`dx-daemon`), full multi-table adaptive export, and `bob-daemon` (`profiles.sbob`) governance views, open an issue in this repository or contact the Kubernetes StormCenter maintainers to request access to the `lts` branch and registry pull credentials.
-
 This stack needs a lot (meaning A LOT) of space, it is not performance or memory optimized at this point in time. If you have too many events, it may OOM. The ktls probes, that intercept the k8s-api traffic especially should be turned off unless an external storage-sink is configured (it gets large)
 
 ### TL;DR 
@@ -130,7 +122,7 @@ have no password; a login is a client certificate (see docs/install.md).
 The lines below are from the earlier export, which wrote more tables:
 
 ```
-dc_snoop              redis-server  redis  R proc/self/stat   +  sh bash getent whoami cat  (attack exec)
+dentry_cache          redis-server  redis  R proc/self/stat   +  sh bash getent whoami cat  (attack exec)
 dns_events            {"queries":[{"name":"xmr.pool.minergate.com","type":"A"}]}   (also evil.attacker.example.com)
 conn_stats            redis  127.0.0.1  proto:7  sent:19628 recv:39256
 redis_events          redis  EVAL  io.popen("getent hosts xmr.pool.minergate.com")   (CVE-2022-0543 Lua sandbox escape -> OS cmd)

@@ -1,0 +1,37 @@
+---
+title: Architecture
+nav_order: 4
+---
+
+# Architecture
+{: .no_toc }
+
+1. TOC
+{:toc}
+
+## ClickHouse mTLS
+
+`clickhouse-forensic-soc-db` exposes only `:9440` (native TLS) and `:8443` (HTTPS)—no passwords, no plaintext ports. `tree/clickhouse-lab/ensure-tls.sh` mints a one-shot CA (discarding `ca.key`) and writes the certificate Secrets:
+
+| Secret | Namespace | CN / User | Port | Access |
+|---|---|---|---|---|
+| `forensic-soc-db-tls` | `clickhouse` | Server | `9440`, `8443` | Server TLS cert & CA |
+| `clickhouse-client-tls` | `pl` | `forensic_analyst` | `9440` | `vizier-pem` read-only (`SELECT`, filtered by `PL_NODE_NAME`) |
+| `adaptive-export-clickhouse-tls` | `pl` / `aedx` | `ingest_writer` | `9440` | `adaptive-export` sole writer (`DDL` + `INSERT` on `forensic_db.*`) |
+| `dx-clickhouse-tls` | `honey` | `dx_reader` | `8443` | `dx-daemon` read-only (`SELECT` on `forensic_db.*`) |
+
+![ClickHouse Certificate Authentication (mTLS)](img/clickhouse-mtls.svg)
+
+## Node-local write and read path
+
+1. **`bob-daemon` → `dx-daemon` (`bob-daemon-direct`, `:50405`):** signed ECDSA JWT alert stream (`node-agent-direct-jwt`). `dx-daemon` also syncs `profiles.sbob` (`RuntimeProfile`) and `bob-daemon-bundle-policy`.
+2. **`vizier-pem` → `adaptive-export` (`pem-direct`, `$(HOST_IP):50305`):** `dx-daemon` hands off capture orders and sensor rows to the co-located `adaptive-export` on `:9100` (`internalTrafficPolicy: Local`). `adaptive-export` pulls the matching eBPF window from the same node's `vizier-pem`.
+3. **Single writer (`adaptive-export`, `:9440` mTLS):** writes sensor/alert tables and Pixie telemetry (`http_events`, `dns_events`, `tls_events`, `conn_stats`, `redis_events`, `pgsql_events`, `dentry_cache`, `stack_trace`, `dx_nsswitch`, ...) into `forensic_db`.
+4. **UI views (`vizier-pem`, `:9440` mTLS):** reads `forensic_db` as `forensic_analyst`, selecting each node's rows by `PL_NODE_NAME` (`spec.nodeName`).
+
+![Node-Local Write and Read Path](img/pem-bob-write-path.svg)
+
+## SBOB deltas and alert triage
+
+- **SBOB delta suggestions (`bob-daemon`):** An initial SBOB (`RuntimeProfile`) does not need to be complete on day one. `bob-daemon` observes live workload behavior and proposes candidate profile deltas for review and sign-off.
+- **Noise vs. malicious alerts (`dx`):** `dx` separates routine operational noise from malicious activity so only relevant incidents are escalated and kept in ClickHouse.
