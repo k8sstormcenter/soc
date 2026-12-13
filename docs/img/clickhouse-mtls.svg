@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 460" width="980" height="460" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="980" height="460" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Title -->
+  <text x="32" y="38" font-size="19" font-weight="700" fill="#0f172a">ClickHouse Certificate Authentication (mTLS) — lts Line</text>
+  <text x="32" y="58" font-size="12.5" fill="#475569">No passwords, no plaintext ports. Every client authenticates by X.509 client certificate CN signed by a one-shot CA.</text>
+
+  <!-- One-shot CA Banner -->
+  <g filter="url(#shadow)">
+    <rect x="32" y="78" width="916" height="58" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <rect x="32" y="78" width="8" height="58" rx="4" fill="#475569"/>
+    <text x="54" y="102" font-size="13.5" font-weight="700" fill="#1e293b">One-Shot CA — tree/clickhouse-lab/ensure-tls.sh</text>
+    <text x="54" y="122" font-size="12" fill="#475569">Generates CA, signs 1 server cert + 3 client certs together, writes 4 Kubernetes Secrets, then deletes ca.key immediately.</text>
+    <rect x="774" y="92" width="156" height="28" rx="6" fill="#fef2f2" stroke="#fca5a5"/>
+    <text x="852" y="110" font-size="11.5" font-weight="600" text-anchor="middle" fill="#b91c1c">ca.key discarded</text>
+  </g>
+
+  <!-- CA distribution dashed lines -->
+  <line x1="185" y1="136" x2="185" y2="174" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-slate)"/>
+  <line x1="785" y1="136" x2="785" y2="174" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-slate)"/>
+
+  <!-- Client Column -->
+  <!-- 1. vizier-pem -->
+  <g filter="url(#shadow)">
+    <rect x="32" y="176" width="330" height="82" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.5"/>
+    <rect x="44" y="186" width="52" height="20" rx="5" fill="#0f766e"/>
+    <text x="70" y="200" font-size="10.5" font-weight="700" text-anchor="middle" fill="#ffffff">ns: pl</text>
+    <text x="106" y="201" font-size="14" font-weight="700" fill="#134e4a">vizier-pem (ClickHouse Views)</text>
+    <text x="44" y="223" font-size="11.5" fill="#115e59">Secret: <tspan font-family="ui-monospace, monospace" font-weight="600">pl/clickhouse-client-tls</tspan></text>
+    <text x="44" y="242" font-size="11.5" fill="#334155">CN: <tspan font-family="ui-monospace, monospace" font-weight="600">forensic_analyst</tspan> · SELECT only · filters by PL_NODE_NAME</text>
+  </g>
+
+  <!-- 2. adaptive-export -->
+  <g filter="url(#shadow)">
+    <rect x="32" y="272" width="330" height="82" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+    <rect x="44" y="282" width="52" height="20" rx="5" fill="#1d4ed8"/>
+    <text x="70" y="296" font-size="10.5" font-weight="700" text-anchor="middle" fill="#ffffff">ns: pl</text>
+    <text x="106" y="297" font-size="14" font-weight="700" fill="#1e3a8a">adaptive-export (Sole Writer)</text>
+    <text x="44" y="319" font-size="11.5" fill="#1e40af">Secret: <tspan font-family="ui-monospace, monospace" font-weight="600">pl/adaptive-export-clickhouse-tls</tspan></text>
+    <text x="44" y="338" font-size="11.5" fill="#334155">CN: <tspan font-family="ui-monospace, monospace" font-weight="600">ingest_writer</tspan> · DDL + INSERT on forensic_db.*</text>
+  </g>
+
+  <!-- 3. dx-daemon -->
+  <g filter="url(#shadow)">
+    <rect x="32" y="368" width="330" height="72" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+    <rect x="44" y="378" width="68" height="20" rx="5" fill="#b45309"/>
+    <text x="78" y="392" font-size="10.5" font-weight="700" text-anchor="middle" fill="#ffffff">ns: honey</text>
+    <text x="122" y="393" font-size="14" font-weight="700" fill="#78350f">dx-daemon (Reader Only)</text>
+    <text x="44" y="414" font-size="11.5" fill="#92400e">Secret: <tspan font-family="ui-monospace, monospace" font-weight="600">honey/dx-clickhouse-tls</tspan> · CN: <tspan font-family="ui-monospace, monospace" font-weight="600">dx_reader</tspan></text>
+    <text x="44" y="431" font-size="11.5" fill="#334155">SELECT on forensic_db.* (writes go through adaptive-export)</text>
+  </g>
+
+  <!-- ClickHouse Server Box -->
+  <g filter="url(#shadow)">
+    <rect x="610" y="176" width="338" height="264" rx="12" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+    <rect x="610" y="176" width="338" height="44" rx="12" fill="#1e293b"/>
+    <rect x="610" y="206" width="338" height="14" fill="#1e293b"/>
+    <text x="628" y="203" font-size="14.5" font-weight="700" fill="#ffffff">ClickHouse: forensic-soc-db</text>
+    <rect x="846" y="187" width="90" height="22" rx="5" fill="#334155"/>
+    <text x="891" y="202" font-size="10.5" font-weight="600" text-anchor="middle" fill="#e2e8f0">ns: clickhouse</text>
+
+    <!-- Server TLS Secret -->
+    <rect x="626" y="232" width="306" height="48" rx="7" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="638" y="251" font-size="11.5" font-weight="700" fill="#0f172a">Server Secret: clickhouse/forensic-soc-db-tls</text>
+    <text x="638" y="269" font-size="11" font-family="ui-monospace, monospace" fill="#475569">/etc/clickhouse-server/tls-native/{tls.crt,tls.key,ca.crt}</text>
+
+    <!-- Port 9440 -->
+    <rect x="626" y="294" width="306" height="58" rx="7" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="638" y="314" font-size="12.5" font-weight="700" fill="#166534">TCP :9440 — Native Protocol over TLS</text>
+    <text x="638" y="332" font-size="11.5" fill="#15803d">Service: clickhouse-forensic-soc-db (ClusterIP)</text>
+    <text x="638" y="346" font-size="11" fill="#475569">Used by vizier-pem (views) &amp; adaptive-export (writes)</text>
+
+    <!-- Port 8443 -->
+    <rect x="626" y="364" width="306" height="58" rx="7" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="638" y="384" font-size="12.5" font-weight="700" fill="#9a3412">HTTPS :8443 — HTTP API over TLS</text>
+    <text x="638" y="402" font-size="11.5" fill="#c2410c">Same CA &amp; client-certificate CN mapping</text>
+    <text x="638" y="416" font-size="11" fill="#475569">Used by dx-daemon (DX_ORDERS_CH read queries)</text>
+  </g>
+
+  <!-- Connection Arrows -->
+  <!-- PEM -> 9440 -->
+  <path d="M 362 217 L 485 217 L 485 314 L 622 314" fill="none" stroke="#0f766e" stroke-width="2.2" marker-end="url(#arrow-teal)"/>
+  <rect x="386" y="198" width="194" height="22" rx="5" fill="#ffffff" stroke="#14b8a6"/>
+  <text x="483" y="213" font-size="11" font-weight="600" text-anchor="middle" fill="#0f766e">mTLS :9440 (forensic_analyst)</text>
+
+  <!-- AE -> 9440 -->
+  <path d="M 362 326 L 622 326" fill="none" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arrow-blue)"/>
+  <rect x="392" y="314" width="182" height="22" rx="5" fill="#ffffff" stroke="#3b82f6"/>
+  <text x="483" y="329" font-size="11" font-weight="600" text-anchor="middle" fill="#1d4ed8">mTLS :9440 (ingest_writer)</text>
+
+  <!-- dx -> 8443 -->
+  <path d="M 362 398 L 622 398" fill="none" stroke="#b45309" stroke-width="2.2" marker-end="url(#arrow-amber)"/>
+  <rect x="398" y="386" width="170" height="22" rx="5" fill="#ffffff" stroke="#f59e0b"/>
+  <text x="483" y="401" font-size="11" font-weight="600" text-anchor="middle" fill="#b45309">mTLS :8443 (dx_reader)</text>
+</svg>
