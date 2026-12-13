@@ -121,15 +121,12 @@ spec:
       generateName: clickhouse-{chi}
       spec:
         type: ClusterIP
+        # The two ports that take logins.
         ports:
-        - name: http
-          port: 8123
-        - name: tcp
-          port: 9000
-        - name: tls-native
-          port: 9440
         - name: https
           port: 8443
+        - name: tls-native
+          port: 9440
 
     podTemplates:
     - name: forensic-pod
