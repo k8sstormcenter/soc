@@ -20,6 +20,12 @@ nav_order: 3
 
 Alert cooldown is off on purpose. A false positive is fixed by a better profile, not hidden by suppressing repeats.
 
+### What a single alert leaves
+
+The daemon reads Pixie when the alert arrives, and the read ends at that moment. An alert for a started process comes before the request that process then makes, so the first read can be empty. Rows that Pixie records later are read at the pod's next alert of the same rule, if that alert comes more than a minute after the read. A pod that alerts once has its alerts in `sample_alerts` and may have no rows in `http_events`, `dns_events` or `conn_stats`.
+
+Pixie writes a connection row only for a process it has in its process list at its five-second tick. A process that starts and ends between two ticks, one `curl` per request for example, has no row in `conn_stats`.
+
 ## What runs where
 
 | Namespace | What runs there |
