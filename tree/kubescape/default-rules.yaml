@@ -1,4 +1,4 @@
-apiVersion: kubescape.io/v1
+apiVersion: rules.sbob/v1
 kind: Rules
 metadata:
   name: default-rules

@@ -9,7 +9,7 @@ if ! helm status vector -n honey >/dev/null 2>&1 && \
    [ -z "$(kubectl -n honey get ds,deploy,sts -l $L -o name 2>/dev/null)" ]; then
   exit 0
 fi
-kubectl -n honey rollout status ds/node-agent --timeout=10m
+kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 if helm status vector -n honey >/dev/null 2>&1; then
   helm uninstall vector -n honey
 fi
