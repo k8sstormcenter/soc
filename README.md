@@ -62,6 +62,10 @@ the machines (~60GB in a small setup, or change the sizes in the values)
 
 ARM64 nodes are not supported at the moment
 
+Each node's hostname has to be its node name in Kubernetes (compare `hostname` on the
+node with `kubectl get nodes`). The views in the Pixie UI that read ClickHouse select a
+node's rows by its hostname and stay empty, without an error, where the two differ.
+
 This branch (`lts`) installs these versions:
 
 | Component | Version |
