@@ -130,7 +130,7 @@ have no password; a login is a client certificate (see docs/install.md).
 The lines below are from the earlier export, which wrote more tables:
 
 ```
-dc_snoop              redis-server  redis  R proc/self/stat   +  sh bash getent whoami cat  (attack exec)
+dentry_cache          redis-server  redis  R proc/self/stat   +  sh bash getent whoami cat  (attack exec)
 dns_events            {"queries":[{"name":"xmr.pool.minergate.com","type":"A"}]}   (also evil.attacker.example.com)
 conn_stats            redis  127.0.0.1  proto:7  sent:19628 recv:39256
 redis_events          redis  EVAL  io.popen("getent hosts xmr.pool.minergate.com")   (CVE-2022-0543 Lua sandbox escape -> OS cmd)

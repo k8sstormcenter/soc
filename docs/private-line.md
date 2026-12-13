@@ -9,35 +9,33 @@ nav_order: 4
 1. TOC
 {:toc}
 
-The `main` branch installs the minimal public release (`sample_alerts`, `conn_stats`, `dns_events`, `http_events`), meant as an open baseline you can extend yourself. The private **`lts`** line adds the full multi-table adaptive export, `bob-daemon` (`profiles.sbob`) governance views, and the private `dx` alert triage daemon.
+`main` installs the minimal public release (`sample_alerts`, `conn_stats`, `dns_events`, `http_events`) as a baseline you can extend yourself. The private **`lts`** line adds the full multi-table adaptive export, `bob-daemon` (`profiles.sbob`) governance views, and the private `dx` daemon.
 
-To request access to the `lts` branch and registry pull tokens, open an issue in [k8sstormcenter/soc](https://github.com/k8sstormcenter/soc) or contact the Kubernetes StormCenter maintainers.
+To request access to `lts` and registry pull credentials, open an issue in [k8sstormcenter/soc](https://github.com/k8sstormcenter/soc) or contact the maintainers.
 
-## ClickHouse certificate authentication (mTLS)
+## ClickHouse mTLS
 
-ClickHouse (`clickhouse-forensic-soc-db`) exposes only two TLS ports—`:9440` (native protocol over TLS) and `:8443` (HTTPS)—with no passwords and no plaintext ports. `tree/clickhouse-lab/ensure-tls.sh` runs as a `skaffold` before-hook, mints a one-shot CA (discarding `ca.key` immediately), and creates four Secrets:
+`clickhouse-forensic-soc-db` exposes only `:9440` (native TLS) and `:8443` (HTTPS)—no passwords, no plaintext ports. `tree/clickhouse-lab/ensure-tls.sh` mints a one-shot CA (discarding `ca.key`) and writes four Secrets:
 
-| Secret | Namespace | CN / ClickHouse User | Port | Role |
+| Secret | Namespace | CN / User | Port | Access |
 |---|---|---|---|---|
-| `forensic-soc-db-tls` | `clickhouse` | Server (`clickhouse-forensic-soc-db`) | `9440`, `8443` | Server TLS certificate & CA |
-| `clickhouse-client-tls` | `pl` | `forensic_analyst` | `9440` | `vizier-pem` read-only view queries (`SELECT`, filtered by `PL_NODE_NAME`) |
-| `adaptive-export-clickhouse-tls` | `pl` | `ingest_writer` | `9440` | `adaptive-export` sole writer (`CREATE`/`ALTER`/`INSERT` on `forensic_db.*`) |
-| `dx-clickhouse-tls` | `honey` | `dx_reader` | `8443` | `dx-daemon` read-only queries (`SELECT` on `forensic_db.*`) |
+| `forensic-soc-db-tls` | `clickhouse` | Server | `9440`, `8443` | Server TLS cert & CA |
+| `clickhouse-client-tls` | `pl` | `forensic_analyst` | `9440` | `vizier-pem` read-only (`SELECT`, filtered by `PL_NODE_NAME`) |
+| `adaptive-export-clickhouse-tls` | `pl` | `ingest_writer` | `9440` | `adaptive-export` sole writer (`DDL` + `INSERT` on `forensic_db.*`) |
+| `dx-clickhouse-tls` | `honey` | `dx_reader` | `8443` | `dx-daemon` read-only (`SELECT` on `forensic_db.*`) |
 
 ![ClickHouse Certificate Authentication (mTLS)](img/clickhouse-mtls.svg)
 
-## Data and write path (`bob-daemon-direct` & `pem-direct` → ClickHouse)
+## Node-local write and read path
 
-All alert correlation happens on the node where the workload runs:
-
-1. **`bob-daemon` (`honey`) → `dx-daemon` (`honey`) via `bob-daemon-direct` (`:50405`)**: `bob-daemon` streams runtime alerts signed with an ECDSA JWT (`node-agent-direct-jwt` / `node-agent-direct-jwt-pub`). `dx-daemon` also syncs `profiles.sbob` (`RuntimeProfile`, `RogueArtifact`) and `bob-daemon-bundle-policy`.
-2. **`vizier-pem` (`pl`) → `adaptive-export` (`pl`) via `pem-direct` (`$(HOST_IP):50305`)**: `dx-daemon` sends capture orders and structured Kubescape/dx rows to the co-located `adaptive-export` over `https://adaptive-export-control.pl.svc.cluster.local:9100` (`internalTrafficPolicy: Local`). `adaptive-export` queries the same node's `vizier-pem` over `pem-direct` for the correlated eBPF window.
-3. **Single writer into `forensic_db`**: only `adaptive-export` (`ingest_writer` over `:9440` mTLS) writes to ClickHouse—both the `bob-daemon-direct`/`dx` tables (`alerts`, `kubescape_logs`, `kubescape_profiles`, `kubescape_rogueartifacts`, `kubescape_trust`, `adaptive_attribution`) and the `pem-direct` telemetry tables (`http_events`, `dns_events`, `tls_events`, `websocket_events`, `conn_stats`, `redis_events`, `stack_trace`, `dc_snoop`, ...).
-4. **Cloud UI views**: `vizier-pem` reads `forensic_db` over `:9440` mTLS as `forensic_analyst`, selecting each node's rows by Kubernetes node name (`PL_NODE_NAME` from `spec.nodeName`).
+1. **`bob-daemon` → `dx-daemon` (`bob-daemon-direct`, `:50405`):** signed ECDSA JWT alert stream (`node-agent-direct-jwt`). `dx-daemon` also syncs `profiles.sbob` (`RuntimeProfile`) and `bob-daemon-bundle-policy`.
+2. **`vizier-pem` → `adaptive-export` (`pem-direct`, `$(HOST_IP):50305`):** `dx-daemon` hands off capture orders and sensor rows to the co-located `adaptive-export` on `:9100` (`internalTrafficPolicy: Local`). `adaptive-export` pulls the matching eBPF window from the same node's `vizier-pem`.
+3. **Single writer (`adaptive-export`, `:9440` mTLS):** writes both sensor/dx tables (`alerts`, `kubescape_logs`, `kubescape_profiles`, `kubescape_trust`, `adaptive_attribution`) and Pixie telemetry (`http_events`, `dns_events`, `tls_events`, `conn_stats`, `redis_events`, `pgsql_events`, `dentry_cache`, `stack_trace`, `dx_nsswitch`, ...).
+4. **UI views (`vizier-pem`, `:9440` mTLS):** reads `forensic_db` as `forensic_analyst`, selecting each node's rows by `PL_NODE_NAME` (`spec.nodeName`).
 
 ![Node-Local Write and Read Path](img/pem-bob-write-path.svg)
 
-## SBOB delta suggestions and alert triage
+## SBOB deltas and alert triage
 
-- **Iterative SBOB refinement (`bob-daemon`):** An initial Bill of Behavior (SBOB / `RuntimeProfile`) does not need to be perfect on day one. When a workload's starting profile is incomplete or too coarse, `bob-daemon` can observe live behavior and suggest **profile deltas**—candidate additions capturing newly observed legitimate activity—so operators can review, sign off, and tighten the SBOB iteratively.
-- **Separating noise from malicious alerts (`dx`):** Raw runtime alerts on a busy cluster inevitably include routine operational noise alongside real threats. `dx` evaluates incoming alerts to separate standard noise from malicious activity so that only relevant incidents are escalated and preserved as forensic evidence in ClickHouse.
+- **SBOB delta suggestions (`bob-daemon`):** An initial SBOB (`RuntimeProfile`) does not need to be complete on day one. `bob-daemon` observes live workload behavior and proposes candidate profile deltas for review and sign-off.
+- **Noise vs. malicious alerts (`dx`):** `dx` separates routine operational noise from malicious activity so only relevant incidents are escalated and kept in ClickHouse.
