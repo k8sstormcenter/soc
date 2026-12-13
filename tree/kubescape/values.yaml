@@ -64,5 +64,5 @@ alertCRD:
   installDefault: false
   scopeClustered: true
 clusterName: bobexample
-ksNamespace: honey
+namespace: honey
 excludeNamespaces: "kubescape,kube-system,kube-public,kube-node-lease,local-path-storage,gmp-system,gmp-public,storm,lightening,cert-manager,kube-flannel,ingress-nginx,honey,clickhouse,chain-loadgen,pl,olm,px-operator,tailscale-system,traefik,cilium-secrets,external-dns"
