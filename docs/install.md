@@ -182,6 +182,17 @@ The operator's chart would make that password itself, with a value that is print
 
 The policies hold where the cluster's network plugin enforces NetworkPolicy; k3s does. Kubernetes always lets a pod's own node reach it, so a process on the node that runs ClickHouse is not held back by them.
 
+To see whether your cluster enforces them, try the ports from a pod in another namespace:
+
+```sh
+C=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o jsonpath='{.items[0].status.podIP}')
+K=$(kubectl -n clickhouse get pod -l clickhouse-keeper.altinity.com/chk=forensic-keeper -o jsonpath='{.items[0].status.podIP}')
+kubectl run portcheck -n default --rm -i --restart=Never --image=busybox:1.36 -- sh -c \
+  "for t in $C:8443 $C:8123 $C:9000 $C:9009 $K:2181; do nc -w 3 \${t%:*} \${t#*:} </dev/null >/dev/null 2>&1 && echo \$t open || echo \$t closed; done"
+```
+
+Port 8443 should be `open` and the other four `closed`. If all five are `open`, the network plugin does not enforce NetworkPolicy.
+
 Two connections inside the namespace are not encrypted: the operator's to ClickHouse, which carries its password, and ClickHouse's to the keeper, which has no login. The policies keep other pods away from both ports.
 
 ## Remove
