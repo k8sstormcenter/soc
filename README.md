@@ -67,7 +67,7 @@ This branch (`lts`) installs these versions:
 | Component | Version |
 |---|---|
 | Pixie (vizier) | `0.14.19-anc10-chtls2` |
-| Kubescape operator chart | `1.41.0-duckling248`, public images `docker.io/billofbehavior/bob-daemon` and `docker.io/billofbehavior/bob-keeper` (this release only, no pull credential) |
+| bob-daemon chart | `1.41.0-duckling263`, images `docker.io/entlein/duckling` (pull credential `honey/duckling-pull`) |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.85-69b9f2d` |
 | dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc96` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
@@ -97,14 +97,25 @@ px deploy --vizier_version 0.14.19-anc10-chtls2 --pem_memory_request 2Gi --pem_m
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
 
-2. Image pull credentials. The adaptive export and dx images come from a Docker Hub
-   repository that needs a pull token. You receive it separately; put it into the
-   variable and run the block as it is. Nothing else has to be edited.
+2. Image pull credentials. The images of the bob-daemon chart, the adaptive export and
+   dx come from Docker Hub repositories that need a pull token. You receive two values
+   separately; put them into these two variables and run the block as it is. Nothing
+   else has to be edited.
+
+| Variable | Docker Hub user | Images |
+|---|---|---|
+| `ENTLEIN_PULL_TOKEN` | `entlein` | bob-daemon, bob-keeper and bob-operator of the bob-daemon chart |
+| `TANZEEE_PULL_TOKEN` | `tanzeee` | adaptive export, dx |
 
 ```sh
-export TANZEEE_PULL_TOKEN='<value>'
+export ENTLEIN_PULL_TOKEN='<first value>'
+export TANZEEE_PULL_TOKEN='<second value>'
 
 kubectl create namespace honey --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n honey create secret docker-registry duckling-pull \
+  --docker-server=https://index.docker.io/v1/ --docker-username=entlein \
+  --docker-password="$ENTLEIN_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 
 kubectl -n honey create secret docker-registry dx-pull \
   --docker-server=https://index.docker.io/v1/ --docker-username=tanzeee \
@@ -115,10 +126,10 @@ kubectl -n pl create secret docker-registry adaptive-export-pull \
   --docker-password="$TANZEEE_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-   The secret names are fixed: `honey/dx-pull` and `pl/adaptive-export-pull` (set on
-   the two DaemonSets). The `pl` namespace exists after step 1. All other images,
-   including the node agent and storage of the Kubescape chart, pull without a
-   credential.
+   The secret names are fixed: `honey/duckling-pull` (chart value `imagePullSecrets` in
+   `tree/kubescape/values.yaml`), `honey/dx-pull` and `pl/adaptive-export-pull` (set on
+   the two DaemonSets). The `pl` namespace exists after step 1. All other images pull
+   without a credential.
 
 3. Everything else (ClickHouse, Kubescape, adaptive-export, dx), in the same shell so
    that `PIXIE_API_KEY` from step 1 is still set:
