@@ -65,7 +65,7 @@
   <!-- vizier-pem -->
   <g filter="url(#sh)">
     <rect x="58" y="328" width="232" height="132" rx="9" fill="#ffffff" stroke="#0f766e" stroke-width="1.6"/>
-    <text x="72" y="350" font-size="14" font-weight="700" fill="#134e4a">vizier-pem (chtls3)</text>
+    <text x="72" y="350" font-size="14" font-weight="700" fill="#134e4a">vizier-pem</text>
     <text x="72" y="368" font-size="11.5" fill="#475569">24h node-local protocol buffer</text>
     <text x="72" y="386" font-size="11" fill="#475569">• HTTP, DNS, TLS, WS, Redis, Conn</text>
     <text x="72" y="402" font-size="11" fill="#475569">• Stack traces &amp; process events</text>
