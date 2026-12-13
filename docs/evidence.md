@@ -15,8 +15,8 @@ The export writes to `forensic_db` in `clickhouse/forensic-soc-db`. Schema is al
 
 | Line | Tables |
 |---|---|
-| Public (`main`) | `sample_alerts`, `conn_stats`, `dns_events`, `http_events` |
-| Private (`lts`) | Adds `alerts`, `kubescape_logs`, `kubescape_profiles`, `kubescape_trust`, `adaptive_attribution`, `dentry_cache`, `tls_events`, `redis_events`, `pgsql_events`, `mysql_events`, `mongodb_events`, `cql_events`, `amqp_events`, `kafka_events.beta`, `stack_trace`, `dx_nsswitch`, `creds_change` |
+| `main` | `sample_alerts`, `conn_stats`, `dns_events`, `http_events` |
+| Research branch (`lts`) | Adds `alerts`, `kubescape_logs`, `kubescape_profiles`, `kubescape_trust`, `adaptive_attribution`, `dentry_cache`, `tls_events`, `redis_events`, `pgsql_events`, `mysql_events`, `mongodb_events`, `cql_events`, `amqp_events`, `kafka_events.beta`, `stack_trace`, `dx_nsswitch`, `creds_change` |
 
 Tables stay empty until the first alert fires.
 

@@ -10,7 +10,7 @@ nav_order: 5
 {:toc}
 
 {: .note }
-ClickHouse views authenticate with the Vizier's client certificate (`clickhouse_dsn` works out of the box). Most views read tables from the private `lts` line; on the minimal public `main` install those views show no rows. `dx/kube_api`, `dx/websocket_data`, and `dx/tls_handshakes` read Pixie directly and do not need ClickHouse.
+ClickHouse views authenticate with the Vizier's client certificate (`clickhouse_dsn` works out of the box). Most views read tables from the `lts` research branch; on the minimal `main` install those views show no rows. `dx/kube_api`, `dx/websocket_data`, and `dx/tls_handshakes` read Pixie directly and do not need ClickHouse.
 
 Open the Pixie UI and pick `dx/<name>` from the **script** menu (top left). Set the window with `start_time` (default 6h; `dx/fullchain` 90m, `dx/process_forest` 1h, `dx/kube_api` and `dx/tls_handshakes` 5m).
 

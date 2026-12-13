@@ -1,17 +1,15 @@
 ---
-title: Private line (lts)
+title: Research branch (lts)
 nav_order: 4
 ---
 
-# Private line (`lts`)
+# Research branch (`lts`)
 {: .no_toc }
 
 1. TOC
 {:toc}
 
-`main` installs the minimal public release (`sample_alerts`, `conn_stats`, `dns_events`, `http_events`) as a baseline you can extend yourself. The private **`lts`** line adds the full multi-table adaptive export, `bob-daemon` (`profiles.sbob`) governance views, and the private `dx` daemon.
-
-To request access to `lts` and registry pull credentials, open an issue in [k8sstormcenter/soc](https://github.com/k8sstormcenter/soc) or contact the maintainers.
+`main` installs the minimal baseline (`sample_alerts`, `conn_stats`, `dns_events`, `http_events`) that you can extend yourself. The **`lts` research branch** runs the multi-table adaptive export, `bob-daemon` (`profiles.sbob`) governance views, and `dx`.
 
 ## ClickHouse mTLS
 

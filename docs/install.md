@@ -13,7 +13,7 @@ nav_order: 2
 Alpha software. Install it on a test cluster. The stack needs a lot of memory and disk and is not optimised yet: with many events, pods can run out of memory.
 
 {: .note }
-**Public release vs. private line:** This `main` branch installs the minimal public release (`sample_alerts`, `conn_stats`, `dns_events`, `http_events`). It is meant as an open baseline you can extend yourself with your own export rules, tables, and views. For the full correlation daemon, full multi-table adaptive export, and governance views, see [Private line (`lts`)](private-line.html) and contact the Kubernetes StormCenter maintainers (or open an issue) to ask for access.
+**Branches:** `main` installs the minimal baseline (`sample_alerts`, `conn_stats`, `dns_events`, `http_events`) that you can extend with your own export rules, tables, and views. For the multi-table adaptive export, `bob-daemon` (`profiles.sbob`) governance views, and mTLS architecture diagrams, see the [research branch (`lts`)](research-branch.html).
 
 ## What you need
 
