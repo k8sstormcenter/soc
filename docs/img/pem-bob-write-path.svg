@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 520" width="1020" height="520" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c2410c"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d28d9"/>
+    </marker>
+    <filter id="sh" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1020" height="520" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Title -->
+  <text x="32" y="38" font-size="19" font-weight="700" fill="#0f172a">Node-Local Write &amp; Read Path: bob-daemon-direct &amp; pem-direct → ClickHouse</text>
+  <text x="32" y="58" font-size="12.5" fill="#475569">All correlation stays node-local. Only adaptive-export writes to forensic_db; vizier-pem and dx-daemon hold read-only certs.</text>
+
+  <!-- Node Container -->
+  <rect x="28" y="76" width="626" height="416" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="44" y="98" font-size="12" font-weight="700" fill="#475569">KUBERNETES NODE (co-located DaemonSets, internalTrafficPolicy: Local)</text>
+
+  <!-- honey namespace zone -->
+  <rect x="44" y="112" width="594" height="162" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2"/>
+  <text x="58" y="131" font-size="11.5" font-weight="700" fill="#92400e">Namespace: honey (Detection &amp; Correlation)</text>
+
+  <!-- bob-daemon -->
+  <g filter="url(#sh)">
+    <rect x="58" y="144" width="232" height="114" rx="9" fill="#ffffff" stroke="#ea580c" stroke-width="1.6"/>
+    <text x="72" y="166" font-size="14" font-weight="700" fill="#9a3412">bob-daemon</text>
+    <text x="72" y="184" font-size="11.5" fill="#475569">Runtime sensor (eBPF rules)</text>
+    <text x="72" y="202" font-size="11" fill="#475569">• Evaluates rules.sbob/v1</text>
+    <text x="72" y="218" font-size="11" fill="#475569">• Serves profiles.sbob via bob-keeper</text>
+    <text x="72" y="236" font-size="11" font-family="ui-monospace, monospace" fill="#c2410c">port :50405 (ECDSA JWT)</text>
+  </g>
+
+  <!-- dx-daemon -->
+  <g filter="url(#sh)">
+    <rect x="388" y="144" width="236" height="114" rx="9" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+    <text x="402" y="166" font-size="14" font-weight="700" fill="#92400e">dx-daemon</text>
+    <text x="402" y="184" font-size="11.5" fill="#475569">Node-local correlation &amp; kssync</text>
+    <text x="402" y="202" font-size="11" fill="#475569">• Verifies bob-daemon-direct stream</text>
+    <text x="402" y="218" font-size="11" fill="#475569">• Syncs RuntimeProfiles &amp; trust policy</text>
+    <text x="402" y="236" font-size="11" fill="#475569">• Sends capture orders + rows to AE</text>
+  </g>
+
+  <!-- Arrow: bob-daemon -> dx-daemon -->
+  <line x1="290" y1="201" x2="384" y2="201" stroke="#c2410c" stroke-width="2.2" marker-end="url(#arr-orange)"/>
+  <rect x="294" y="177" width="88" height="20" rx="4" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="338" y="191" font-size="10.5" font-weight="700" text-anchor="middle" fill="#c2410c">bob-daemon-</text>
+  <text x="338" y="215" font-size="10.5" font-weight="700" text-anchor="middle" fill="#c2410c">direct :50405</text>
+
+  <!-- pl namespace zone -->
+  <rect x="44" y="294" width="594" height="182" rx="10" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="58" y="313" font-size="11.5" font-weight="700" fill="#115e59">Namespace: pl (eBPF Telemetry &amp; Export)</text>
+
+  <!-- vizier-pem -->
+  <g filter="url(#sh)">
+    <rect x="58" y="328" width="232" height="132" rx="9" fill="#ffffff" stroke="#0f766e" stroke-width="1.6"/>
+    <text x="72" y="350" font-size="14" font-weight="700" fill="#134e4a">vizier-pem (chtls3)</text>
+    <text x="72" y="368" font-size="11.5" fill="#475569">24h node-local protocol buffer</text>
+    <text x="72" y="386" font-size="11" fill="#475569">• HTTP, DNS, TLS, WS, Redis, Conn</text>
+    <text x="72" y="402" font-size="11" fill="#475569">• Stack traces &amp; process events</text>
+    <text x="72" y="420" font-size="11" font-family="ui-monospace, monospace" fill="#0f766e">pem-direct :50305</text>
+    <text x="72" y="438" font-size="11" fill="#0f766e">• Reads CH views via PL_NODE_NAME</text>
+  </g>
+
+  <!-- adaptive-export -->
+  <g filter="url(#sh)">
+    <rect x="388" y="328" width="236" height="132" rx="9" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.8"/>
+    <text x="402" y="350" font-size="14" font-weight="700" fill="#1e3a8a">adaptive-export</text>
+    <text x="402" y="368" font-size="11.5" fill="#1e40af">Sole ClickHouse Writer</text>
+    <text x="402" y="386" font-size="11" fill="#475569">• Control API :9100 (TLS + JWT)</text>
+    <text x="402" y="402" font-size="11" fill="#475569">• Queries co-located PEM (pem-direct)</text>
+    <text x="402" y="418" font-size="11" fill="#475569">• Writes Pixie + Kubescape/dx tables</text>
+    <text x="402" y="436" font-size="11" font-family="ui-monospace, monospace" fill="#1d4ed8">CN=ingest_writer → :9440</text>
+  </g>
+
+  <!-- Arrow: vizier-pem -> adaptive-export (pem-direct) -->
+  <line x1="290" y1="394" x2="384" y2="394" stroke="#0f766e" stroke-width="2.2" marker-end="url(#arr-teal)"/>
+  <rect x="294" y="370" width="88" height="20" rx="4" fill="#f0fdfa" stroke="#5eead4"/>
+  <text x="338" y="384" font-size="10.5" font-weight="700" text-anchor="middle" fill="#0f766e">pem-direct</text>
+  <text x="338" y="408" font-size="10.5" font-weight="600" text-anchor="middle" fill="#0f766e">$(HOST_IP):50305</text>
+
+  <!-- Arrow: dx-daemon -> adaptive-export (control :9100) -->
+  <line x1="506" y1="258" x2="506" y2="324" stroke="#6d28d9" stroke-width="2.2" marker-end="url(#arr-purple)"/>
+  <rect x="424" y="278" width="164" height="22" rx="5" fill="#f5f3ff" stroke="#c4b5fd"/>
+  <text x="506" y="293" font-size="10.5" font-weight="700" text-anchor="middle" fill="#6d28d9">HTTPS :9100 (orders + dx rows)</text>
+
+  <!-- ClickHouse Database Column -->
+  <g filter="url(#sh)">
+    <rect x="692" y="76" width="300" height="416" rx="12" fill="#ffffff" stroke="#1e293b" stroke-width="2"/>
+    <rect x="692" y="76" width="300" height="44" rx="12" fill="#1e293b"/>
+    <rect x="692" y="106" width="300" height="14" fill="#1e293b"/>
+    <text x="710" y="103" font-size="14.5" font-weight="700" fill="#ffffff">ClickHouse: forensic_db</text>
+
+    <!-- Group 1: Kubescape / dx tables -->
+    <rect x="708" y="134" width="268" height="142" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="720" y="154" font-size="12" font-weight="700" fill="#9a3412">From bob-daemon-direct / dx-daemon</text>
+    <text x="720" y="172" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• alerts</text>
+    <text x="720" y="188" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• kubescape_logs</text>
+    <text x="720" y="204" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• kubescape_profiles</text>
+    <text x="720" y="220" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• kubescape_rogueartifacts</text>
+    <text x="720" y="236" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• kubescape_trust</text>
+    <text x="720" y="252" font-size="11" font-family="ui-monospace, monospace" fill="#7c2d12">• adaptive_attribution</text>
+    <text x="720" y="268" font-size="10" fill="#9a3412">(handed off to AE over :9100)</text>
+
+    <!-- Group 2: Pixie telemetry tables -->
+    <rect x="708" y="288" width="268" height="128" rx="8" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="720" y="308" font-size="12" font-weight="700" fill="#1e3a8a">From pem-direct (vizier-pem)</text>
+    <text x="720" y="326" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• http_events, dns_events</text>
+    <text x="720" y="342" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• tls_events, websocket_events</text>
+    <text x="720" y="358" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• conn_stats, redis_events</text>
+    <text x="720" y="374" font-size="11" font-family="ui-monospace, monospace" fill="#1e40af">• stack_trace, dc_snoop, ...</text>
+    <text x="720" y="398" font-size="10.5" fill="#1e40af">(captured per correlated alert window)</text>
+
+    <!-- Views Readback -->
+    <rect x="708" y="428" width="268" height="50" rx="8" fill="#f0fdfa" stroke="#5eead4"/>
+    <text x="720" y="447" font-size="11.5" font-weight="700" fill="#115e59">SOC Cloud UI Views (read via PEM)</text>
+    <text x="720" y="465" font-size="10.5" fill="#134e4a">shadow_trace · rogue_state · signatures</text>
+  </g>
+
+  <!-- Arrow: adaptive-export -> ClickHouse (:9440 mTLS write) -->
+  <path d="M 624 374 L 688 374" fill="none" stroke="#1d4ed8" stroke-width="2.6" marker-end="url(#arr-blue)"/>
+  <path d="M 664 374 L 664 210 L 688 210" fill="none" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+  <rect x="630" y="348" width="56" height="20" rx="4" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="658" y="362" font-size="10" font-weight="700" text-anchor="middle" fill="#1d4ed8">:9440</text>
+
+  <!-- Arrow: ClickHouse -> vizier-pem (read path for views) -->
+  <path d="M 708 468 L 174 468 L 174 463" fill="none" stroke="#0f766e" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-teal)"/>
+  <rect x="278" y="476" width="290" height="20" rx="4" fill="#ffffff" stroke="#5eead4"/>
+  <text x="423" y="490" font-size="10.5" font-weight="600" text-anchor="middle" fill="#0f766e">Read-only mTLS :9440 (forensic_analyst, PL_NODE_NAME)</text>
+</svg>
