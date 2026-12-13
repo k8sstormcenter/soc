@@ -11,6 +11,7 @@ plugins:
 
 url: https://k8sstormcenter.github.io
 baseurl: /soc
+favicon_ico: "/favicon.ico"
 
 color_scheme: dark
 search_enabled: true
