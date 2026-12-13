@@ -62,15 +62,11 @@ the machines (~60GB in a small setup, or change the sizes in the values)
 
 ARM64 nodes are not supported at the moment
 
-Each node's hostname has to be its node name in Kubernetes (compare `hostname` on the
-node with `kubectl get nodes`). The views in the Pixie UI that read ClickHouse select a
-node's rows by its hostname and stay empty, without an error, where the two differ.
-
 This branch (`lts`) installs these versions:
 
 | Component | Version |
 |---|---|
-| Pixie (vizier) | `0.14.19-anc10-chtls2` |
+| Pixie (vizier) | `0.14.19-anc10-chtls3` |
 | bob-daemon chart | `1.41.0-duckling263`, images `docker.io/entlein/duckling` (pull credential `honey/duckling-pull`) |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.85-69b9f2d` |
 | dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc97` |
@@ -87,7 +83,7 @@ and `tree/dx/dx-daemon.yaml`; the chart version is pinned in `skaffold.yaml`.
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-anc10-chtls2 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+px deploy --vizier_version 0.14.19-anc10-chtls3 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
 
@@ -96,7 +92,7 @@ export PIXIE_API_KEY=$(px api-key create -s -d soc)
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-anc10-chtls2 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+px deploy --vizier_version 0.14.19-anc10-chtls3 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
