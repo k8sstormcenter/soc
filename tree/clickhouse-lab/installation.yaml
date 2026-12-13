@@ -78,11 +78,15 @@ spec:
       # listed here with ssl_certificates/common_name.
 
       # Analyst user: SELECT only. Its certificate is the Secret
-      # clickhouse/forensic-analyst-tls.
+      # clickhouse/forensic-analyst-tls. The grant is written out: without
+      # one ClickHouse grants a user every privilege (SHOW GRANTS listed
+      # ALTER, DROP, TRUNCATE, SYSTEM and KILL QUERY for it), and the profile
+      # alone stood between the login and those.
       forensic_analyst/profile: forensic_analyst
       forensic_analyst/ssl_certificates/common_name: forensic_analyst
       forensic_analyst/networks/ip: "::/0"
       forensic_analyst/quota: default
+      forensic_analyst/grants/query: "GRANT SELECT ON *.*"
 
       # Export user. It may make tables in the default database and insert into
       # them, and nothing else. Its certificate is the Secret
