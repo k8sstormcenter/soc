@@ -175,8 +175,8 @@ metadata:
 # The rules and their binding, applied with kubectl. The chart is its own
 # module: with both in one module skaffold installed the chart with helm and
 # then applied its rendered manifests again with kubectl. The chart has a
-# ConfigMap that cannot be changed once made, skaffold 2.16.1 writes its last
-# line without the newline in that second apply, and the deploy stopped there.
+# ConfigMap that cannot be changed once made, skaffold writes its last line
+# without the newline in that second apply, and the deploy stopped there.
 requires:
   - configs: [soc-kubescape-chart]
     activeProfiles:
