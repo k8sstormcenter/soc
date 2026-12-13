@@ -183,6 +183,11 @@ All alert correlation happens on the node where the workload runs:
 
 ![Node-Local Write & Read Path](docs/img/pem-bob-write-path.svg)
 
+### SBOB Delta Suggestions & Alert Triage
+
+* **Iterative SBOB refinement (`bob-daemon`):** An initial Bill of Behavior (SBOB / `RuntimeProfile`) does not need to be perfect on day one. When a workload's starting profile is incomplete or too coarse, `bob-daemon` can observe live behavior and suggest **profile deltas**—candidate additions capturing newly observed legitimate activity—so operators can review, sign off, and tighten the SBOB iteratively.
+* **Separating noise from malicious alerts (`dx`):** Raw runtime alerts on a busy cluster inevitably include routine operational noise alongside real threats. `dx` evaluates incoming alerts to separate standard noise from malicious activity so that only relevant incidents are escalated and preserved as forensic evidence in ClickHouse.
+
 ## Evidence in ClickHouse 
 
 Kubescape fires the alert; the Adaptive Export writes the correlated Pixie
