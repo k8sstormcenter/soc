@@ -104,9 +104,24 @@ spec:
     templates:
       podTemplate: forensic-pod
       dataVolumeClaimTemplate: data-volume
+      serviceTemplate: forensic-svc
     replicasUseFQDN: "yes"
 
   templates:
+    # The Service names the two ports that take logins. It has no address of
+    # its own; its name resolves to the pod.
+    serviceTemplates:
+    - name: forensic-svc
+      generateName: clickhouse-{chi}
+      spec:
+        type: ClusterIP
+        clusterIP: None
+        ports:
+        - name: https
+          port: 8443
+        - name: tls-native
+          port: 9440
+
     podTemplates:
     - name: forensic-pod
       spec:

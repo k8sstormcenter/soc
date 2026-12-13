@@ -133,7 +133,7 @@ The key file is a login. Delete it when you are done.
 
 ### The Pixie views
 
-The views that read ClickHouse take a `clickhouse_dsn` argument. Its default is `forensic_analyst@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db` and holds no password. The Vizier of step 1 mounts the Secret `pl/clickhouse-client-tls` when it exists and logs in with that certificate, so the views need no setting. `forensic_db` is the database the export writes to, so a view of your own reads the export's tables with the same default.
+The views that read ClickHouse take a `clickhouse_dsn` argument. Its default is `forensic_analyst@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db` and holds no password. The Vizier of step 1 mounts the Secret `pl/clickhouse-client-tls` when it exists and logs in with that certificate, so the views need no setting. The views expect columns that the export's tables do not have. To read those tables, see [Read as the analyst](#read-as-the-analyst).
 
 ### Settings
 
