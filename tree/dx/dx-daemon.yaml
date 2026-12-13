@@ -7,8 +7,8 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata: {name: dx-daemon-kubescape-reader}
 rules:
-- apiGroups: ["spdx.softwarecomposition.kubescape.io"]
-  resources: ["containerprofiles", "rogueartifacts"]
+- apiGroups: ["profiles.sbob"]
+  resources: ["runtimeprofiles", "rogueartifacts"]
   verbs: ["get", "list"]
 - apiGroups: [""]
   resources: ["nodes", "pods", "services"]
@@ -39,7 +39,7 @@ rules:
   verbs: ["create"]
 - apiGroups: [""]
   resources: ["configmaps"]
-  resourceNames: ["node-agent-bundle-policy"]
+  resourceNames: ["bob-daemon-bundle-policy"]
   verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -81,7 +81,7 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-active-rc96@sha256:1d1bc9358775c5daaec1f720cd9e6c3bfb409a62c155df9c82398f93a8f1c095
+        image: docker.io/tanzeee/dx-daemon:0.6.0-active-rc97@sha256:21bd1b129dadde15d0132f8cd4e4aba1682c023fa8fee55d1b33d01242d4aa59
         imagePullPolicy: IfNotPresent
         ports:
         - {name: findings, containerPort: 9099, hostPort: 9099}

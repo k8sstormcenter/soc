@@ -60,7 +60,11 @@ the running kernel (pixie) and nodes with at least
 7 GiB memory: Pixie reserves 2 GiB on every node and ClickHouse 2 GiB on one. Make sure that you have enough disk space on
 the machines (~60GB in a small setup, or change the sizes in the values)
 
-AMD64 Nodes are not supported at the moment
+ARM64 nodes are not supported at the moment
+
+Each node's hostname has to be its node name in Kubernetes (compare `hostname` on the
+node with `kubectl get nodes`). The views in the Pixie UI that read ClickHouse select a
+node's rows by its hostname and stay empty, without an error, where the two differ.
 
 This branch (`lts`) installs these versions:
 
@@ -69,7 +73,7 @@ This branch (`lts`) installs these versions:
 | Pixie (vizier) | `0.14.19-anc10-chtls2` |
 | bob-daemon chart | `1.41.0-duckling263`, images `docker.io/entlein/duckling` (pull credential `honey/duckling-pull`) |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.85-69b9f2d` |
-| dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc96` |
+| dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc97` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
 
 The export and dx images are pinned by digest in `tree/adaptive-export/adaptive-export.yaml`
