@@ -105,7 +105,7 @@ spec:
       imagePullSecrets: [{name: adaptive-export-pull}]
       containers:
       - name: adaptive-export
-        image: docker.io/tanzeee/adaptive-export:0.16.73-7020998@sha256:ee1c02c631f6e7e1f7b0e755b21abff18231a4b04c3610dd7c16eb2766e7fafd
+        image: docker.io/tanzeee/adaptive-export:0.16.85-69b9f2d@sha256:0c81734b9eb2cf249e762c639a8b80789782183eec11353fd7db5cd54229229f
         ports:
         - {name: control, containerPort: 9100, hostPort: 9100}
         resources:
@@ -135,6 +135,10 @@ spec:
           valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: pixie-api-key}}
         - name: CLICKHOUSE_DSN
           valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: clickhouse-dsn}}
+        # Only the export writes to the store. The Vizier holds a read login
+        # and gets no sink of its own.
+        - name: ADAPTIVE_ENSURE_RETENTION_PLUGIN
+          value: "false"
         - name: KUBESCAPE_TABLE
           value: "kubescape_logs"
         - name: EXPORT_MODE
@@ -166,6 +170,8 @@ spec:
         volumeMounts:
         - {name: certs, mountPath: /certs, readOnly: true}
         - {name: signing-key, mountPath: /var/run/pl-cluster-secrets, readOnly: true}
+        # The login to ClickHouse (tree/clickhouse-lab/ensure-tls.sh).
+        - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: {drop: [ALL]}
@@ -173,6 +179,8 @@ spec:
       volumes:
       - name: certs
         secret: {secretName: service-tls-certs}
+      - name: ch-client
+        secret: {secretName: adaptive-export-clickhouse-tls}
       - name: signing-key
         secret:
           secretName: pl-cluster-secrets

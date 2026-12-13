@@ -81,7 +81,7 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-active-rc91@sha256:04aceadb6d87fb626514020246d474641423f2d8e2f0c4112a17517f2b267a02
+        image: docker.io/tanzeee/dx-daemon:0.6.0-active-rc96@sha256:1d1bc9358775c5daaec1f720cd9e6c3bfb409a62c155df9c82398f93a8f1c095
         imagePullPolicy: IfNotPresent
         ports:
         - {name: findings, containerPort: 9099, hostPort: 9099}
@@ -99,7 +99,6 @@ spec:
         - {name: PL_JWT_SIGNING_KEY, valueFrom: {secretKeyRef: {name: dx-vizier-direct, key: jwt-signing-key, optional: true}}}
         - {name: DX_VIZIER_DIRECT_ADDR, value: "vizier-query-broker-svc.pl.svc.cluster.local:50300"}
         - {name: PX_DISABLE_TLS, value: "1"}
-        - {name: DX_CLUSTER_MALIGNANT_HTTP, valueFrom: {secretKeyRef: {name: dx-metastasis-ch, key: http-url, optional: true}}}
         - {name: DX_PX_TIMEOUT_S, value: "90"}
         - {name: DX_TELEMETRY_CACHE, value: "1"}
         - {name: DX_WORKERS, value: "4"}
@@ -107,9 +106,8 @@ spec:
         - {name: DX_PRECORRELATE_GRAPH, value: "1"}
         - {name: DX_NARROW_WINDOW_BEFORE_MS, value: "150"}
         - {name: DX_NARROW_WINDOW_AFTER_MS, value: "150"}
-        - name: DX_EVIDENCE_GRAPH_CH
-          value: >-
-            http://ingest_writer:changeme-ingest@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8123/forensic_db
+        # Read login to ClickHouse: the certificate below names the user.
+        - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8443/forensic_db"}
         readinessProbe:
           httpGet: {path: /healthz, port: 9099, scheme: HTTPS}
           initialDelaySeconds: 3
@@ -120,9 +118,13 @@ spec:
         volumeMounts:
         # Signing half of the direct alert stream keypair (tree/kubescape/ensure-direct-jwt.sh).
         - {name: alert-key, mountPath: /etc/dx/node-agent-direct-jwt, readOnly: true}
+        # The login to ClickHouse (tree/clickhouse-lab/ensure-tls.sh).
+        - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
       volumes:
       - name: alert-key
         secret: {secretName: node-agent-direct-jwt}
+      - name: ch-client
+        secret: {secretName: dx-clickhouse-tls}
 ---
 apiVersion: v1
 kind: Service
