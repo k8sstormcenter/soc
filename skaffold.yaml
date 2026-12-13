@@ -71,6 +71,9 @@ deploy:
                 NS=clickhouse; CHI=forensic-soc-db
                 kubectl -n "$NS" wait --for=create pod -l clickhouse.altinity.com/chi=$CHI --timeout=120s
                 kubectl -n "$NS" wait --for=condition=Ready pod -l clickhouse.altinity.com/chi=$CHI --timeout=240s
+                # The operator makes the Service after the pod is ready. The export
+                # and dx reach the store through its name and stop if it is missing.
+                kubectl -n "$NS" wait --for=create "svc/clickhouse-$CHI" --timeout=120s
             os: [linux, darwin]
         # Assert the operator actually RENDERED what the CRs ask for. An Altinity
         # template that is defined but not referenced is discarded silently: the CR
