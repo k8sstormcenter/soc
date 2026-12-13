@@ -7,8 +7,8 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata: {name: dx-daemon-kubescape-reader}
 rules:
-- apiGroups: ["spdx.softwarecomposition.kubescape.io"]
-  resources: ["containerprofiles", "rogueartifacts"]
+- apiGroups: ["profiles.sbob"]
+  resources: ["runtimeprofiles", "rogueartifacts"]
   verbs: ["get", "list"]
 - apiGroups: [""]
   resources: ["nodes", "pods", "services"]
@@ -39,7 +39,7 @@ rules:
   verbs: ["create"]
 - apiGroups: [""]
   resources: ["configmaps"]
-  resourceNames: ["node-agent-bundle-policy"]
+  resourceNames: ["bob-daemon-bundle-policy"]
   verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
