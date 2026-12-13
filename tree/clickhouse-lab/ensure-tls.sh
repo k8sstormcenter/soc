@@ -1,5 +1,5 @@
 #!/bin/sh
-# Ensures the certificates for ClickHouse's https port and for its certificate
+# Ensures the certificates for ClickHouse's TLS ports and for its certificate
 # logins exist:
 #   clickhouse/forensic-soc-db-tls   tls.crt tls.key ca.crt   the server's
 # and one client certificate for each user that installation.yaml defines with
@@ -28,7 +28,7 @@ SERVER=forensic-soc-db-tls
 # without its user.
 PLACES="
 adaptive_export:aedx:adaptive-export-clickhouse-tls
-forensic_analyst:clickhouse:forensic-analyst-tls
+forensic_analyst:pl:clickhouse-client-tls
 "
 DAYS=${CH_TLS_DAYS:-365}
 RENEW_DAYS=${CH_TLS_RENEW_DAYS:-30}

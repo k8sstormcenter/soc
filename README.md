@@ -56,6 +56,14 @@ These charts and kustomize artefacts contain alpha-builds. Do NOT use in product
 
 ## Install
 
+### Public release (`main`) vs. private line (`lts`)
+
+This branch (`main`) is the **public reference release**. It installs a working, end-to-end minimal pipeline (`Vizier 0.14.20-aedx5`, ClickHouse with native TLS and client-certificate logins, the runtime sensor, and a minimal open export/daemon writing `sample_alerts`, `conn_stats`, `dns_events`, and `http_events`).
+
+On its own, the public release is intentionally minimal—it is not a turnkey SOC out of the box. You can use it in two ways:
+- **Extend it yourself:** build your own export rules, additional ClickHouse tables, correlation logic, and PXL views on top of the open [k8sstormcenter/pixie](https://github.com/k8sstormcenter/pixie) fork and this `skaffold` stack.
+- **Ask for the private line (`lts`):** if you want the full correlation daemon (`dx-daemon`), full multi-table adaptive export, and `bob-daemon` (`profiles.sbob`) governance views, open an issue in this repository or contact the Kubernetes StormCenter maintainers to request access to the `lts` branch and registry pull credentials.
+
 This stack needs a lot (meaning A LOT) of space, it is not performance or memory optimized at this point in time. If you have too many events, it may OOM. The ktls probes, that intercept the k8s-api traffic especially should be turned off unless an external storage-sink is configured (it gets large)
 
 ### TL;DR 
@@ -75,7 +83,7 @@ ARM64 nodes are untested.
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.20-aedx2 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+px deploy --vizier_version 0.14.20-aedx5 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 ```
 
 ##### For newer kernels 
@@ -83,7 +91,7 @@ px deploy --vizier_version 0.14.20-aedx2 --pem_memory_request 2Gi --pem_memory_l
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.20-aedx2 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+px deploy --vizier_version 0.14.20-aedx5 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
 ```
 2. Everything else (ClickHouse, Kubescape, the export and the daemon of the same Vizier release):
@@ -99,7 +107,7 @@ skaffold deploy -m soc-alpha
 kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n aedx; kubectl get pods -n clickhouse
 kubectl -n aedx logs ds/dx-daemon --tail=20
 CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
-kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM default.sample_alerts"
+kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM forensic_db.sample_alerts"
 ```
 
 Running `skaffold deploy -m soc-alpha` again changes nothing. Kubescape alone,
@@ -116,7 +124,7 @@ without ClickHouse and Pixie: `skaffold deploy -m soc-kubescape -p standalone`.
 
 Kubescape fires the alert; the daemon reads the matching Pixie rows of the pod and
 the export writes them to ClickHouse: `sample_alerts`, `conn_stats`, `dns_events`
-and `http_events` in the database `default`. The ClickHouse users of the stack
+and `http_events` in the database `forensic_db`. The ClickHouse users of the stack
 have no password; a login is a client certificate (see docs/install.md).
 
 The lines below are from the earlier export, which wrote more tables:

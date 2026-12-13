@@ -32,6 +32,9 @@ spec:
       # the Secret these files come from; without it the server starts as before
       # and the port stays closed.
       https_port: "8443"
+      # The native protocol over TLS, which the Pixie views speak. The same
+      # certificates and the same login as on the https port.
+      tcp_port_secure: "9440"
       openSSL/server/certificateFile: /etc/clickhouse-server/tls/tls.crt
       openSSL/server/privateKeyFile: /etc/clickhouse-server/tls/tls.key
       openSSL/server/caConfig: /etc/clickhouse-server/tls/ca.crt
@@ -77,8 +80,8 @@ spec:
       # tree/clickhouse-lab/ensure-tls.sh makes one certificate for each user
       # listed here with ssl_certificates/common_name.
 
-      # Analyst user: SELECT only. Its certificate is the Secret
-      # clickhouse/forensic-analyst-tls. The grant is written out: without
+      # Analyst user: SELECT in forensic_db only. Its certificate is the Secret
+      # pl/clickhouse-client-tls, which the Vizier mounts for the views. The grant is written out: without
       # one ClickHouse grants a user every privilege (SHOW GRANTS listed
       # ALTER, DROP, TRUNCATE, SYSTEM and KILL QUERY for it), and the profile
       # alone stood between the login and those.
@@ -86,24 +89,39 @@ spec:
       forensic_analyst/ssl_certificates/common_name: forensic_analyst
       forensic_analyst/networks/ip: "::/0"
       forensic_analyst/quota: default
-      forensic_analyst/grants/query: "GRANT SELECT ON *.*"
+      forensic_analyst/grants/query: "GRANT SELECT ON forensic_db.*"
 
-      # Export user. It may make tables in the default database and insert into
-      # them, and nothing else. Its certificate is the Secret
+      # Export user. It may make tables in forensic_db and insert into the tables
+      # of that database, and nothing else. The views read the same database. Its certificate is the Secret
       # aedx/adaptive-export-clickhouse-tls.
       adaptive_export/profile: export_service
       adaptive_export/ssl_certificates/common_name: adaptive_export
       adaptive_export/networks/ip: "::/0"
       adaptive_export/quota: default
-      adaptive_export/grants/query: "GRANT CREATE TABLE, INSERT ON default.*"
+      adaptive_export/grants/query: "GRANT CREATE TABLE, INSERT ON forensic_db.*"
 
   defaults:
     templates:
       podTemplate: forensic-pod
       dataVolumeClaimTemplate: data-volume
+      serviceTemplate: forensic-svc
     replicasUseFQDN: "yes"
 
   templates:
+    # The Service names the two ports that take logins. It has no address of
+    # its own; its name resolves to the pod.
+    serviceTemplates:
+    - name: forensic-svc
+      generateName: clickhouse-{chi}
+      spec:
+        type: ClusterIP
+        clusterIP: None
+        ports:
+        - name: https
+          port: 8443
+        - name: tls-native
+          port: 9440
+
     podTemplates:
     - name: forensic-pod
       spec:

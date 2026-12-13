@@ -10,7 +10,7 @@ nav_order: 4
 {:toc}
 
 {: .note }
-Most views on this page read ClickHouse tables that the earlier export and daemon wrote, and they log in with a password through the `clickhouse_dsn` argument. This install writes other tables (see [Evidence in ClickHouse](evidence.html)) and its ClickHouse takes certificate logins only, so those views show no data on a new install. `dx/kube_api`, `dx/websocket_data` and `dx/tls_handshakes` read Pixie's own tables and do not use ClickHouse.
+The views that read ClickHouse log in with the certificate the install places for the Vizier, and their `clickhouse_dsn` argument needs no edit (see [The Pixie views](install.html#the-pixie-views)). Most of them read tables that the earlier export and daemon wrote. This install writes other tables (see [Evidence in ClickHouse](evidence.html)), so those views report a missing table or show no rows. `dx/kube_api`, `dx/websocket_data` and `dx/tls_handshakes` read Pixie's own tables and do not use ClickHouse.
 
 The cockpit is the Pixie UI in your browser. The SOC views are PxL scripts named `dx/<name>`; pick them in the **script** menu at the top left. Views that read the ClickHouse database in your cluster take a `clickhouse_dsn` argument.
 

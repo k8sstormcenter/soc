@@ -12,6 +12,9 @@ nav_order: 2
 {: .warning }
 Alpha software. Install it on a test cluster. The stack needs a lot of memory and disk and is not optimised yet: with many events, pods can run out of memory.
 
+{: .note }
+**Public release vs. private line:** This `main` branch installs the minimal public release (`sample_alerts`, `conn_stats`, `dns_events`, `http_events`). It is meant as an open baseline you can extend yourself with your own export rules, tables, and views. For the full correlation daemon, full multi-table adaptive export, and governance views, contact the Kubernetes StormCenter maintainers (or open an issue) to ask for access to the private `lts` line.
+
 ## What you need
 
 - A Kubernetes cluster. The stack is tested on k3s.
@@ -39,13 +42,13 @@ Deploy Pixie. The command depends on the kernel version of your nodes (`uname -r
 **Kernel older than 6.10:**
 
 ```sh
-px deploy --vizier_version 0.14.20-aedx2 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+px deploy --vizier_version 0.14.20-aedx5 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 ```
 
 **Kernel 6.10 or newer.** The patch lowers a Pixie eBPF loop limit so that newer kernels load its programs:
 
 ```sh
-px deploy --vizier_version 0.14.20-aedx2 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+px deploy --vizier_version 0.14.20-aedx5 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
 ```
 
@@ -62,7 +65,7 @@ This installs, in this order:
 
 | Step | Component | Namespace |
 |---|---|---|
-| 1 | ClickHouse operator and the database `forensic-soc-db`, with its https port and the certificates for it | `clickhouse` |
+| 1 | ClickHouse operator and the database `forensic-soc-db`, with its TLS ports and the certificates for them | `clickhouse` |
 | 2 | Runtime sensor operator (k8sstormcenter build of the chart) with the SOC rule set and rule binding | `honey` |
 | 3 | The export (one Deployment) and the daemon (one per node) of the Vizier release | `aedx` |
 
@@ -76,7 +79,7 @@ Running `skaffold deploy -m soc-alpha` again changes nothing.
 kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n aedx; kubectl get pods -n clickhouse
 kubectl -n aedx logs ds/dx-daemon --tail=20
 CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
-kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM default.sample_alerts"
+kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM forensic_db.sample_alerts"
 ```
 
 All pods should be `Running`. The count grows once the sensor raises alerts.
@@ -95,15 +98,15 @@ The node-agent then sends alerts to an Alertmanager at `alertmanager.honey.svc.c
 
 ## Certificate logins
 
-The ClickHouse users this stack defines have no password. A client logs in on ClickHouse's https port with a client certificate, and ClickHouse takes the user from the certificate's CN.
+The ClickHouse users this stack defines have no password. A client logs in with a client certificate on one of ClickHouse's two TLS ports, 8443 for https and 9440 for the native protocol, and ClickHouse takes the user from the certificate's CN.
 
 `tree/clickhouse-lab/ensure-tls.sh` makes the certificates on every deploy that needs them:
 
 | Secret | Holds | Used by |
 |---|---|---|
-| `clickhouse/forensic-soc-db-tls` | server certificate, its key, the authority's certificate | ClickHouse, https port |
+| `clickhouse/forensic-soc-db-tls` | server certificate, its key, the authority's certificate | ClickHouse, both TLS ports |
 | `aedx/adaptive-export-clickhouse-tls` | client certificate with CN `adaptive_export`, its key, the authority's certificate | the export; it may make its tables in the `default` database and insert into them |
-| `clickhouse/forensic-analyst-tls` | client certificate with CN `forensic_analyst`, its key, the authority's certificate | you, to read; the user is read-only |
+| `pl/clickhouse-client-tls` | client certificate with CN `forensic_analyst`, its key, the authority's certificate | the Pixie views, through the Vizier pods that mount it, and you, to read; the user is read-only |
 
 One authority signs all certificates and its key is deleted after signing. A further login therefore needs a new set: when one of the Secrets is missing, or the server's certificate ends within the renewal window, the script makes all of them anew and restarts ClickHouse and the export. A deploy with every Secret in place and inside its validity changes nothing.
 
@@ -117,7 +120,7 @@ kubectl -n clickhouse get secret forensic-soc-db-tls -o jsonpath='{.data.tls\.cr
 ### Read as the analyst
 
 ```sh
-S="kubectl -n clickhouse get secret forensic-analyst-tls -o"
+S="kubectl -n pl get secret clickhouse-client-tls -o"
 $S 'jsonpath={.data.tls\.crt}' | base64 -d > analyst-tls.crt
 $S 'jsonpath={.data.tls\.key}' | base64 -d > analyst-tls.key
 $S 'jsonpath={.data.ca\.crt}' | base64 -d > analyst-ca.crt
@@ -126,10 +129,14 @@ kubectl -n clickhouse port-forward "$CH" 8443:8443 &
 H=clickhouse-forensic-soc-db.clickhouse.svc.cluster.local
 curl --cacert analyst-ca.crt --cert analyst-tls.crt --key analyst-tls.key --resolve "$H:8443:127.0.0.1" \
   -H 'X-ClickHouse-User: forensic_analyst' -H 'X-ClickHouse-SSL-Certificate-Auth: on' \
-  "https://$H:8443/?query=SELECT%20count()%20FROM%20default.sample_alerts"
+  "https://$H:8443/?query=SELECT%20count()%20FROM%20forensic_db.sample_alerts"
 ```
 
 The key file is a login. Delete it when you are done.
+
+### The Pixie views
+
+The views that read ClickHouse take a `clickhouse_dsn` argument. Its default is `forensic_analyst@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db` and holds no password. The Vizier of step 1 mounts the Secret `pl/clickhouse-client-tls` when it exists and logs in with that certificate, so the views need no setting. The views expect columns that the export's tables do not have. To read those tables, see [Read as the analyst](#read-as-the-analyst).
 
 ### Settings
 
@@ -137,11 +144,13 @@ In `tree/clickhouse-lab/installation.yaml`:
 
 | Setting | Value | Meaning |
 |---|---|---|
-| `https_port` | `8443` | The port of the certificate logins. Without the server's Secret, ClickHouse starts and this port stays closed. |
+| `https_port` | `8443` | The https port of the certificate logins. Without the server's Secret, ClickHouse starts and this port stays closed. |
+| `tcp_port_secure` | `9440` | The native protocol with the same certificates and logins. The Pixie views read through it. |
 | `openSSL/server/verificationMode` | `strict` | A connection without a certificate of the authority ends in the handshake. |
 | `openSSL/server/disableProtocols` | `sslv2,sslv3,tlsv1,tlsv1_1` | TLS 1.2 and 1.3 remain. |
 | `<user>/ssl_certificates/common_name` | the user's own name | Makes the user a certificate user. The script makes one certificate for each such line and stops if it has no Secret named for it. |
-| `adaptive_export/grants/query` | `GRANT CREATE TABLE, INSERT ON default.*` | All the export may do. |
+| `adaptive_export/grants/query` | `GRANT CREATE TABLE, INSERT ON forensic_db.*` | All the export may do. The database named here is the one it writes to. |
+| `forensic_analyst/grants/query` | `GRANT SELECT ON forensic_db.*` | All the analyst may do. |
 | `export_service/max_execution_time` | `30` | Seconds. The export gives up on a request after the same time. |
 | `export_service/max_memory_usage` | `1000000000` | Bytes per query. |
 
@@ -174,7 +183,7 @@ The operator's chart would make that password itself, with a value that is print
 
 | Pods | Port | Open to |
 |---|---|---|
-| ClickHouse | 8443, https with certificate logins | every pod |
+| ClickHouse | 8443 and 9440, TLS with certificate logins | every pod |
 | ClickHouse | 8123, plain http | the operator |
 | ClickHouse | 9000 and 9009 | no other pod |
 | Keeper | 2181 | ClickHouse |
@@ -188,10 +197,10 @@ To see whether your cluster enforces them, try the ports from a pod in another n
 C=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o jsonpath='{.items[0].status.podIP}')
 K=$(kubectl -n clickhouse get pod -l clickhouse-keeper.altinity.com/chk=forensic-keeper -o jsonpath='{.items[0].status.podIP}')
 kubectl run portcheck -n default --rm -i --restart=Never --image=busybox:1.36 -- sh -c \
-  "for t in $C:8443 $C:8123 $C:9000 $C:9009 $K:2181; do nc -w 3 \${t%:*} \${t#*:} </dev/null >/dev/null 2>&1 && echo \$t open || echo \$t closed; done"
+  "for t in $C:8443 $C:9440 $C:8123 $C:9000 $C:9009 $K:2181; do nc -w 3 \${t%:*} \${t#*:} </dev/null >/dev/null 2>&1 && echo \$t open || echo \$t closed; done"
 ```
 
-Port 8443 should be `open` and the other four `closed`. If all five are `open`, the network plugin does not enforce NetworkPolicy.
+Ports 8443 and 9440 should be `open` and the other four `closed`. If all six are `open`, the network plugin does not enforce NetworkPolicy.
 
 Two connections inside the namespace are not encrypted: the operator's to ClickHouse, which carries its password, and ClickHouse's to the keeper, which has no login. The policies keep other pods away from both ports.
 
