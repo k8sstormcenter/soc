@@ -33,6 +33,8 @@ SERVER=forensic-soc-db-tls
 # without its user.
 PLACES="
 forensic_analyst:pl:clickhouse-client-tls
+ingest_writer:pl:adaptive-export-clickhouse-tls
+dx_reader:honey:dx-clickhouse-tls
 "
 # Certificate users whose certificate another authority issues. This script
 # makes none for them.
@@ -159,14 +161,10 @@ for user in $USERS; do
 done
 echo "ClickHouse certificates made for the server and $(echo $USERS | sed 's/ /, /g'), valid until $(openssl x509 -in server.crt -noout -enddate | cut -d= -f2)"
 
-# A pod that started with the old certificates reads the new ones only at a
-# start. On a first run there is nothing to restart: the server gets its
-# certificate mount with the installation that follows.
+# The server reads its certificate only at a start. On a first run there is
+# nothing to restart: it gets its certificate mount with the installation that
+# follows. The export, dx and the Vizier read theirs at every connection.
 if $renewal; then
   kubectl -n "$CH_NS" delete pod -l "clickhouse.altinity.com/chi=$CHI" --ignore-not-found >/dev/null
   echo "ClickHouse restarted with the new certificate"
-  if kubectl -n aedx get deployment adaptive-export >/dev/null 2>&1; then
-    kubectl -n aedx rollout restart deployment adaptive-export >/dev/null
-    echo "the export restarted with the new certificate"
-  fi
 fi

@@ -135,6 +135,10 @@ spec:
           valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: pixie-api-key}}
         - name: CLICKHOUSE_DSN
           valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: clickhouse-dsn}}
+        # Only the export writes to the store. The Vizier holds a read login
+        # and gets no sink of its own.
+        - name: ADAPTIVE_ENSURE_RETENTION_PLUGIN
+          value: "false"
         - name: KUBESCAPE_TABLE
           value: "kubescape_logs"
         - name: EXPORT_MODE
@@ -166,6 +170,8 @@ spec:
         volumeMounts:
         - {name: certs, mountPath: /certs, readOnly: true}
         - {name: signing-key, mountPath: /var/run/pl-cluster-secrets, readOnly: true}
+        # The login to ClickHouse (tree/clickhouse-lab/ensure-tls.sh).
+        - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: {drop: [ALL]}
@@ -173,6 +179,8 @@ spec:
       volumes:
       - name: certs
         secret: {secretName: service-tls-certs}
+      - name: ch-client
+        secret: {secretName: adaptive-export-clickhouse-tls}
       - name: signing-key
         secret:
           secretName: pl-cluster-secrets

@@ -59,4 +59,4 @@ done
 
 
 
-echo "ClickHouse ready: $CHI (1x1) in ns/$NS | analyst: certificate login | ingest:changeme-ingest"
+echo "ClickHouse ready: $CHI (1x1) in ns/$NS | logins: client certificates"

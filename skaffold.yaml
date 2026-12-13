@@ -211,7 +211,7 @@ deploy:
                 esac
                 # Seed the secret only when a key is supplied; never overwrite a stored one with nothing.
                 API="${PIXIE_API_KEY:-${PX_API_KEY:-}}"
-                CH_DSN="${AE_CH_DSN:-ingest_writer:changeme-ingest@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9000/forensic_db}"
+                CH_DSN="${AE_CH_DSN:-ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db}"
                 if [ -n "$API" ]; then
                   kubectl -n pl create secret generic pl-adaptive-export-secrets \
                     --from-literal=pixie-api-key="$API" \
@@ -275,14 +275,11 @@ deploy:
                 CID=$(kubectl -n pl get secret pl-cluster-secrets -o jsonpath='{.data.cluster-id}' | base64 -d)
                 CA=$(kubectl -n pl get cm pl-cloud-config -o jsonpath='{.data.PL_CLOUD_ADDR}')
                 API=$(kubectl -n pl get secret pl-adaptive-export-secrets -o jsonpath='{.data.pixie-api-key}' 2>/dev/null | base64 -d)
-                CH_URL="${DX_CH_HTTP_URL:-http://ingest_writer:changeme-ingest@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8123/?database=forensic_db}"
                 kubectl -n honey create secret generic dx-vizier-direct \
                   --from-literal=jwt-signing-key="$JWT" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
                 kubectl -n honey create secret generic dx-pixie-auth \
                   --from-literal=api-key="$API" --from-literal=cluster-id="$CID" --from-literal=cloud-addr="$CA" \
                   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-                kubectl -n honey create secret generic dx-metastasis-ch \
-                  --from-literal=http-url="$CH_URL" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
             os: [linux, darwin]
 ---
 # Entry point: `skaffold deploy -m soc-stack` deploys clickhouse -> kubescape.

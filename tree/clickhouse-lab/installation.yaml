@@ -29,6 +29,8 @@ spec:
       # native protocol over TLS; logins by client-certificate CN. The views
       # read through it.
       tcp_port_secure: "9440"
+      # https with the same certificates and logins. The export and dx use it.
+      https_port: "8443"
       openSSL/server/certificateFile: /etc/clickhouse-server/tls-native/tls.crt
       openSSL/server/privateKeyFile: /etc/clickhouse-server/tls-native/tls.key
       openSSL/server/caConfig: /etc/clickhouse-server/tls-native/ca.crt
@@ -84,11 +86,22 @@ spec:
       forensic_analyst/networks/ip: "::/0"
       forensic_analyst/quota: default
 
-      # Ingest user: INSERT only
+      # Export user. It makes and alters the tables of forensic_db and writes
+      # them, and nothing else. Its certificate is the Secret
+      # pl/adaptive-export-clickhouse-tls.
       ingest_writer/profile: ingest_service
-      ingest_writer/password: changeme-ingest
+      ingest_writer/ssl_certificates/common_name: ingest_writer
       ingest_writer/networks/ip: "::/0"
       ingest_writer/quota: default
+      ingest_writer/grants/query: "GRANT SELECT, INSERT, ALTER, CREATE DATABASE, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW ON forensic_db.*"
+
+      # dx reads forensic_db and writes nothing; its rows go through the export.
+      # Its certificate is the Secret honey/dx-clickhouse-tls.
+      dx_reader/profile: default
+      dx_reader/ssl_certificates/common_name: dx_reader
+      dx_reader/networks/ip: "::/0"
+      dx_reader/quota: default
+      dx_reader/grants/query: "GRANT SELECT ON forensic_db.*"
 
       # provisioning account (databases, users, quotas); certificate login only
       provisioner/access_management: "1"
