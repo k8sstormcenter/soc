@@ -39,13 +39,13 @@ Deploy Pixie. The command depends on the kernel version of your nodes (`uname -r
 **Kernel older than 6.10:**
 
 ```sh
-px deploy --vizier_version 0.14.20-aedx3 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+px deploy --vizier_version 0.14.20-aedx4 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 ```
 
 **Kernel 6.10 or newer.** The patch lowers a Pixie eBPF loop limit so that newer kernels load its programs:
 
 ```sh
-px deploy --vizier_version 0.14.20-aedx3 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+px deploy --vizier_version 0.14.20-aedx4 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
 ```
 

@@ -75,7 +75,7 @@ ARM64 nodes are untested.
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.20-aedx3 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+px deploy --vizier_version 0.14.20-aedx4 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 ```
 
 ##### For newer kernels 
@@ -83,7 +83,7 @@ px deploy --vizier_version 0.14.20-aedx3 --pem_memory_request 2Gi --pem_memory_l
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.20-aedx3 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+px deploy --vizier_version 0.14.20-aedx4 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
 ```
 2. Everything else (ClickHouse, Kubescape, the export and the daemon of the same Vizier release):
