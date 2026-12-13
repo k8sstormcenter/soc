@@ -15,11 +15,13 @@ command -v helm &>/dev/null || { curl -fsSL https://raw.githubusercontent.com/he
 if ! $SKIP_OP; then
   helm repo add altinity https://helm.altinity.com 2>/dev/null || true
   helm repo update
-  helm status clickhouse-operator -n "$NS" &>/dev/null || helm upgrade --install clickhouse-operator altinity/altinity-clickhouse-operator --version 0.26.0 --namespace "$NS" --create-namespace
+  sh "$SCRIPT_DIR/ensure-operator-login.sh"
+  helm status clickhouse-operator -n "$NS" &>/dev/null || helm upgrade --install clickhouse-operator altinity/altinity-clickhouse-operator --version 0.26.0 --namespace "$NS" --create-namespace --set secret.create=false
 fi
 
 # Keeper
 kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f "$SCRIPT_DIR/network-policies.yaml"
 kubectl apply -f "$SCRIPT_DIR/keeper.yaml"
 for i in $(seq 1 40); do
   kubectl get pods -n "$NS" -l "clickhouse-keeper.altinity.com/chk=$KEEPER" --no-headers 2>/dev/null | grep -q Running && break
