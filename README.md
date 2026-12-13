@@ -99,7 +99,7 @@ skaffold deploy -m soc-alpha
 kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n aedx; kubectl get pods -n clickhouse
 kubectl -n aedx logs ds/dx-daemon --tail=20
 CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
-kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM default.sample_alerts"
+kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM forensic_db.sample_alerts"
 ```
 
 Running `skaffold deploy -m soc-alpha` again changes nothing. Kubescape alone,
@@ -116,7 +116,7 @@ without ClickHouse and Pixie: `skaffold deploy -m soc-kubescape -p standalone`.
 
 Kubescape fires the alert; the daemon reads the matching Pixie rows of the pod and
 the export writes them to ClickHouse: `sample_alerts`, `conn_stats`, `dns_events`
-and `http_events` in the database `default`. The ClickHouse users of the stack
+and `http_events` in the database `forensic_db`. The ClickHouse users of the stack
 have no password; a login is a client certificate (see docs/install.md).
 
 The lines below are from the earlier export, which wrote more tables:

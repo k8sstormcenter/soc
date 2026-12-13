@@ -80,7 +80,7 @@ spec:
       # tree/clickhouse-lab/ensure-tls.sh makes one certificate for each user
       # listed here with ssl_certificates/common_name.
 
-      # Analyst user: SELECT only. Its certificate is the Secret
+      # Analyst user: SELECT in forensic_db only. Its certificate is the Secret
       # pl/clickhouse-client-tls, which the Vizier mounts for the views. The grant is written out: without
       # one ClickHouse grants a user every privilege (SHOW GRANTS listed
       # ALTER, DROP, TRUNCATE, SYSTEM and KILL QUERY for it), and the profile
@@ -89,16 +89,16 @@ spec:
       forensic_analyst/ssl_certificates/common_name: forensic_analyst
       forensic_analyst/networks/ip: "::/0"
       forensic_analyst/quota: default
-      forensic_analyst/grants/query: "GRANT SELECT ON *.*"
+      forensic_analyst/grants/query: "GRANT SELECT ON forensic_db.*"
 
-      # Export user. It may make tables in the default database and insert into
-      # them, and nothing else. Its certificate is the Secret
+      # Export user. It may make tables in forensic_db and insert into the tables
+      # of that database, and nothing else. The views read the same database. Its certificate is the Secret
       # aedx/adaptive-export-clickhouse-tls.
       adaptive_export/profile: export_service
       adaptive_export/ssl_certificates/common_name: adaptive_export
       adaptive_export/networks/ip: "::/0"
       adaptive_export/quota: default
-      adaptive_export/grants/query: "GRANT CREATE TABLE, INSERT ON default.*"
+      adaptive_export/grants/query: "GRANT CREATE TABLE, INSERT ON forensic_db.*"
 
   defaults:
     templates:

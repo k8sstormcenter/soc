@@ -76,7 +76,7 @@ Running `skaffold deploy -m soc-alpha` again changes nothing.
 kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n aedx; kubectl get pods -n clickhouse
 kubectl -n aedx logs ds/dx-daemon --tail=20
 CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
-kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM default.sample_alerts"
+kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM forensic_db.sample_alerts"
 ```
 
 All pods should be `Running`. The count grows once the sensor raises alerts.
@@ -126,14 +126,14 @@ kubectl -n clickhouse port-forward "$CH" 8443:8443 &
 H=clickhouse-forensic-soc-db.clickhouse.svc.cluster.local
 curl --cacert analyst-ca.crt --cert analyst-tls.crt --key analyst-tls.key --resolve "$H:8443:127.0.0.1" \
   -H 'X-ClickHouse-User: forensic_analyst' -H 'X-ClickHouse-SSL-Certificate-Auth: on' \
-  "https://$H:8443/?query=SELECT%20count()%20FROM%20default.sample_alerts"
+  "https://$H:8443/?query=SELECT%20count()%20FROM%20forensic_db.sample_alerts"
 ```
 
 The key file is a login. Delete it when you are done.
 
 ### The Pixie views
 
-The views that read ClickHouse take a `clickhouse_dsn` argument. Its default is `forensic_analyst@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db` and holds no password. The Vizier of step 1 mounts the Secret `pl/clickhouse-client-tls` when it exists and logs in with that certificate, so the views need no setting.
+The views that read ClickHouse take a `clickhouse_dsn` argument. Its default is `forensic_analyst@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db` and holds no password. The Vizier of step 1 mounts the Secret `pl/clickhouse-client-tls` when it exists and logs in with that certificate, so the views need no setting. `forensic_db` is the database the export writes to, so a view of your own reads the export's tables with the same default.
 
 ### Settings
 
@@ -146,7 +146,8 @@ In `tree/clickhouse-lab/installation.yaml`:
 | `openSSL/server/verificationMode` | `strict` | A connection without a certificate of the authority ends in the handshake. |
 | `openSSL/server/disableProtocols` | `sslv2,sslv3,tlsv1,tlsv1_1` | TLS 1.2 and 1.3 remain. |
 | `<user>/ssl_certificates/common_name` | the user's own name | Makes the user a certificate user. The script makes one certificate for each such line and stops if it has no Secret named for it. |
-| `adaptive_export/grants/query` | `GRANT CREATE TABLE, INSERT ON default.*` | All the export may do. |
+| `adaptive_export/grants/query` | `GRANT CREATE TABLE, INSERT ON forensic_db.*` | All the export may do. The database named here is the one it writes to. |
+| `forensic_analyst/grants/query` | `GRANT SELECT ON forensic_db.*` | All the analyst may do. |
 | `export_service/max_execution_time` | `30` | Seconds. The export gives up on a request after the same time. |
 | `export_service/max_memory_usage` | `1000000000` | Bytes per query. |
 

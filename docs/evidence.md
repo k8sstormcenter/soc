@@ -9,7 +9,7 @@ nav_order: 5
 1. TOC
 {:toc}
 
-The export writes to the database `default` of the ClickHouse installation `forensic-soc-db` in the namespace `clickhouse`.
+The export writes to the database `forensic_db` of the ClickHouse installation `forensic-soc-db` in the namespace `clickhouse`. The cockpit views read the same database. An install made with an earlier version has its rows in the database `default`; they stay there.
 
 {: .note }
 The table layout is alpha and can change between versions. Treat queries against it as throwaway.
@@ -19,7 +19,7 @@ The table layout is alpha and can change between versions. Treat queries against
 | Written by | Tables |
 |---|---|
 | The export | `sample_alerts` (every alert), and the Pixie rows of an alert's pod in `conn_stats`, `dns_events` and `http_events` |
-| Nothing in this install | The stack's schema (`tree/clickhouse-lab/schema.sql`) still creates the database `forensic_db` with the tables of the earlier export and daemon. They stay empty. |
+| Nothing in this install | The stack's schema (`tree/clickhouse-lab/schema.sql`) creates the database and, in it, the tables of the earlier export and daemon (`alerts` and the `kubescape_` tables). They stay empty. |
 
 The export creates its tables when it starts. They stay empty until the first alert fires.
 
@@ -37,16 +37,16 @@ From outside the pod a login is a client certificate; see [Read as the analyst](
 ## Example queries
 
 ```sql
-SHOW TABLES FROM default;
+SHOW TABLES FROM forensic_db;
 
 -- how many alerts the sensor has raised
-SELECT count() FROM default.sample_alerts;
+SELECT count() FROM forensic_db.sample_alerts;
 
 -- alerts per rule
-SELECT rule_id, count() FROM default.sample_alerts GROUP BY rule_id ORDER BY count() DESC;
+SELECT rule_id, count() FROM forensic_db.sample_alerts GROUP BY rule_id ORDER BY count() DESC;
 
 -- the columns of a table
-DESCRIBE TABLE default.conn_stats;
+DESCRIBE TABLE forensic_db.conn_stats;
 ```
 
 ## An example
