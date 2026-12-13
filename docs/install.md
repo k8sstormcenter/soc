@@ -164,6 +164,8 @@ Two accounts are not in that file and are not certificate users. The ClickHouse 
 | `default` | no password | from inside the ClickHouse pod and the installation's own pods. The deploy uses it through `kubectl exec` to load the schema. |
 | `clickhouse_operator` | the operator chart's password | from the operator's pod address only. The operator has no setting for a client certificate. |
 
+A `kubectl port-forward` into the ClickHouse pod arrives from inside it too. On port 8443 the handshake still wants a certificate of the authority, and with the analyst's the server then accepts the name `default`. Whoever may `exec` or `port-forward` in namespace `clickhouse` can therefore act as `default`, which holds every right, so grant those two rights there only to people who administer the store.
+
 ## Remove
 
 ```sh
