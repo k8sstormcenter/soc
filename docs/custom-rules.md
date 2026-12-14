@@ -137,3 +137,49 @@ configMapGenerator:
   files:
   - rules.json
 ```
+
+## Extending `dx_daemon` and `adaptive_export` in Go
+
+When `rules.json` is not enough (for example, adding namespace filters, custom alert enrichment, or extra startup DDL), both services are small, standalone Go packages in the [k8sstormcenter/pixie](https://github.com/k8sstormcenter/pixie/tree/release/vizier/v0.14.20-aedx5) fork (branch `build/aedx5`, tag `release/vizier/v0.14.20-aedx5`):
+
+| Path in `k8sstormcenter/pixie` | What it owns |
+|---|---|
+| [`src/vizier/services/dx_daemon/`](https://github.com/k8sstormcenter/pixie/tree/release/vizier/v0.14.20-aedx5/src/vizier/services/dx_daemon) | Alert stream (`alerts.go`), rule engine (`rules.go`, `engine.go`), `pem-direct` client (`pem.go`), export client (`export.go`). |
+| [`src/vizier/services/adaptive_export/`](https://github.com/k8sstormcenter/pixie/tree/release/vizier/v0.14.20-aedx5/src/vizier/services/adaptive_export) | `/rows` HTTP handler (`adaptive_export_server.go`), mTLS ClickHouse client (`clickhouse.go`), embedded DDL (`schema/*.sql`). |
+| [`k8s/aedx/`](https://github.com/k8sstormcenter/pixie/tree/release/vizier/v0.14.20-aedx5/k8s/aedx) | Default `rules.json` and Kubernetes manifests (`dx_daemon.yaml`, `adaptive_export.yaml`). |
+
+### Test and compile locally (plain Go, no Bazel needed)
+
+```sh
+git clone --branch release/vizier/v0.14.20-aedx5 https://github.com/k8sstormcenter/pixie.git
+cd pixie
+
+# Run unit and scenario tests
+go test ./src/vizier/services/dx_daemon ./src/vizier/services/adaptive_export
+
+# Compile static Linux binaries
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dx_daemon ./src/vizier/services/dx_daemon
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o adaptive_export ./src/vizier/services/adaptive_export
+```
+
+If you build container images with Bazel (the same targets used by `.github/workflows/vizier_release.yaml`):
+
+```sh
+bazel test //src/vizier/services/dx_daemon:dx_daemon_test //src/vizier/services/adaptive_export:adaptive_export_test
+bazel build //src/vizier/services/dx_daemon:dx_daemon_image //src/vizier/services/adaptive_export:adaptive_export_server_image
+```
+
+### Deploy your custom image
+
+Package the compiled binary in a minimal `FROM gcr.io/distroless/static-debian12:nonroot` image, push it to your registry, and point `tree/aedx/kustomization.yaml` at your image before running `skaffold deploy -m soc-alpha`:
+
+```yaml
+images:
+- name: vizier-dx_daemon_image
+  newName: <your-registry>/dx-daemon
+  newTag: custom
+- name: vizier-adaptive_export_server_image
+  newName: <your-registry>/adaptive-export
+  newTag: custom
+```
+
