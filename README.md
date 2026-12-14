@@ -67,7 +67,7 @@ This branch (`lts`) installs these versions:
 | Component | Version |
 |---|---|
 | Pixie (vizier) | `0.14.19-anc10-chtls3` |
-| bob-daemon chart | `1.41.0-duckling263`, images `docker.io/entlein/duckling` (pull credential `honey/duckling-pull`) |
+| bob-daemon chart | `1.41.0-duckling263`, images `docker.io/entlein/duckling`  |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.85-69b9f2d` |
 | dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc97` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
@@ -97,15 +97,7 @@ px deploy --vizier_version 0.14.19-anc10-chtls3 --pem_memory_request 2Gi --pem_m
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
 
-2. Image pull credentials. The images of the bob-daemon chart, the adaptive export and
-   dx come from Docker Hub repositories that need a pull token. You receive two values
-   separately; put them into these two variables and run the block as it is. Nothing
-   else has to be edited.
-
-| Variable | Docker Hub user | Images |
-|---|---|---|
-| `ENTLEIN_PULL_TOKEN` | `entlein` | bob-daemon, bob-keeper and bob-operator of the bob-daemon chart |
-| `TANZEEE_PULL_TOKEN` | `tanzeee` | adaptive export, dx |
+These are rolling builds, they are not GA, for the public images, please see the `main` branch or build your own :)
 
 ```sh
 export ENTLEIN_PULL_TOKEN='<first value>'
