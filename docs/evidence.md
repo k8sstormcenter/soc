@@ -1,6 +1,6 @@
 ---
 title: Evidence in ClickHouse
-nav_order: 6
+nav_order: 7
 ---
 
 # Evidence in ClickHouse
