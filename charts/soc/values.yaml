@@ -1,0 +1,112 @@
+clickhouse:
+  enabled: true
+  tls:
+    # Validity of the ClickHouse certificates, and how many days before the end
+    # they are made anew (pre-upgrade).
+    days: 365
+    renewDays: 30
+
+kubescape:
+  enabled: true
+
+# The export and the daemon of the Pixie fork's Vizier release, in namespace
+# aedx. They need Pixie in namespace pl, at the same release.
+aedx:
+  enabled: true
+  adaptiveExport:
+    image:
+      repository: ghcr.io/k8sstormcenter/vizier-adaptive_export_server_image
+      tag: 0.14.20-aedx5
+      digest: sha256:0c9bb58f8d49f104a279fb22c6d3cb7b13a8e8bf5851692dcc228a88623fc3e1
+  dxDaemon:
+    image:
+      repository: ghcr.io/k8sstormcenter/vizier-dx_daemon_image
+      tag: 0.14.20-aedx5
+      digest: sha256:893a2694fbb95a10eaa62386ce12abeb6c45a6f8628b2f5bf910ec2827ceb701
+
+clusterDomain: cluster.local
+
+# The image of the install and upgrade Jobs: kubectl, openssl and a shell.
+hooks:
+  image:
+    repository: docker.io/billofbehavior/bob-operator
+    tag: kubectl-1.36.1
+  activeDeadlineSeconds: 900
+
+altinity-clickhouse-operator:
+  fullnameOverride: clickhouse-operator-altinity-clickhouse-operator
+  namespaceOverride: clickhouse
+  # The chart's own Secret has a password printed in its values file. The
+  # pre-install Job makes it with a random one instead (ensure-operator-login.sh).
+  secret:
+    create: false
+
+bob-daemon:
+  # certgen owns the storage TLS material in the cluster, as it did when skaffold
+  # installed the chart.
+  certificates:
+    strategy: initContainer
+  nodeAgent:
+    directAlerts:
+      enabled: true
+      port: 50405
+      jwtPublicKeySecret: node-agent-direct-jwt-pub
+      # The chart's pre-install Job makes the keypair if it is absent. The private
+      # half goes straight to the daemon's namespace, so nothing copies it.
+      consumerNamespace: aedx
+      keygen:
+        enabled: true
+    config:
+      # Nothing in soc-stack deploys Alertmanager. With a URL set, every rule hit
+      # is also a failed POST (DNS: no such host) logged at warn — one per alert.
+      # The path that feeds ClickHouse is stdoutExporter -> vector, chart default.
+      alertManagerExporterUrls: []
+      maxLearningPeriod: 24h
+      learningPeriod: 10m
+      updatePeriod: 10000m
+      networkServiceResolution: true
+      # Cooldown is OFF and stays off. Suppression hides false positives instead
+      # of removing them; we deal with them by authoring good profiles and by
+      # fixing the auto-learning, and every rule hit has to be emitted for the
+      # detection-quality measurement to count what the sensor actually
+      # produces. Code defaults are 1h / count 1 (node-agent pkg/config); do not
+      # restore them here.
+      #
+      # Consequence to design for rather than suppress: each alert is a
+      # synchronous exporter round-trip, a vector event, a CH row and a dx
+      # referral, and the export path leaks one connection per capture it
+      # triggers. A cluster lost its control-plane node after a day at ~3200
+      # alerts/hour. The fix for that rate is correct classification and
+      # complete profiles, not a ceiling.
+      ruleCooldown:
+        ruleCooldownDuration: 0h
+        ruleCooldownAfterCount: 1000000000
+        ruleCooldownOnProfileFailure: false
+        ruleCooldownMaxSize: 20000
+  capabilities:
+    runtimeDetection: enable
+    configurationScan: disable
+    nodeScan: disable
+    nodeSbomGeneration: disable
+    vulnerabilityScan: disable
+    relevancy: disable
+    admissionController: disable
+    # disable: soc runs OFFLINE (no kubescape cloud backend, .Values.server empty), so
+    # the operator renders networkStreamingEnabled=FALSE no matter what this says — it
+    # even emits a capabilityWarning to that effect. So this is a NO-OP for detection
+    # (DNS/network events reach the rule engine via the always-on paths; R0005/R0011
+    # fire regardless). Leaving it "enable" only makes node-agent try to init a stream
+    # http exporter with no URL -> "InitExporters: URL is required" warning every boot.
+    # disable stops that useless init and keeps the node-agent log clean. Verified on
+    # rig 6a749a2b via operator regen + full bobctl attack.
+    networkEventsStreaming: disable
+  alertCRD:
+    # false: the chart's own upstream ap.*/nn.* default rules would replace soc's
+    # cp.* rules for the cp.* node-agent -> "undeclared reference to 'ap'" and zero
+    # detections. soc owns templates/kubescape/default-rules.yaml and
+    # rule-alert-binding.yaml.
+    installDefault: false
+    scopeClustered: true
+  clusterName: bobexample
+  namespace: honey
+  excludeNamespaces: "kubescape,kube-system,kube-public,kube-node-lease,local-path-storage,gmp-system,gmp-public,storm,lightening,cert-manager,kube-flannel,ingress-nginx,honey,clickhouse,chain-loadgen,pl,olm,px-operator,tailscale-system,traefik,cilium-secrets,external-dns"

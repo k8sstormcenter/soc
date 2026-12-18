@@ -1,0 +1,121 @@
+{{- if .Values.aedx.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adaptive-export
+  namespace: aedx
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      name: adaptive-export
+  template:
+    metadata:
+      labels:
+        name: adaptive-export
+    spec:
+      containers:
+      - name: app
+        image: {{ include "soc.image" .Values.aedx.adaptiveExport.image }}
+        env:
+        - name: CLICKHOUSE_ENDPOINT
+          valueFrom:
+            configMapKeyRef:
+              name: adaptive-export-clickhouse
+              key: endpoint
+        - name: CLICKHOUSE_DATABASE
+          valueFrom:
+            configMapKeyRef:
+              name: adaptive-export-clickhouse
+              key: database
+        - name: CLICKHOUSE_USER
+          valueFrom:
+            configMapKeyRef:
+              name: adaptive-export-clickhouse
+              key: user
+        ports:
+        - containerPort: 8080
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          periodSeconds: 5
+          failureThreshold: 18
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: clickhouse-client
+          mountPath: /etc/ch-client
+          readOnly: true
+        - name: rows-token
+          mountPath: /etc/aedx-rows
+          readOnly: true
+      volumes:
+      - name: clickhouse-client
+        secret:
+          secretName: adaptive-export-clickhouse-tls
+      - name: rows-token
+        secret:
+          secretName: aedx-rows-token
+      securityContext:
+        runAsUser: 10100
+        runAsGroup: 10100
+        fsGroup: 10100
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: adaptive-export
+  namespace: aedx
+spec:
+  type: ClusterIP
+  ports:
+  - name: tcp-http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    name: adaptive-export
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: adaptive-export
+  namespace: aedx
+spec:
+  podSelector:
+    matchLabels:
+      name: adaptive-export
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          name: dx-daemon
+    ports:
+    - protocol: TCP
+      port: 8080
+{{- end }}

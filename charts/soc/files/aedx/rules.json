@@ -1,0 +1,28 @@
+{
+  "rules": [
+    {
+      "table": "sample_alerts"
+    },
+    {
+      "alerts": ["R0001"],
+      "table": "http_events",
+      "window": "5m",
+      "every": "1m",
+      "script": "import px\ndf = px.DataFrame(table='http_events', start_time='-{{.Lookback}}s')\ndf.at = px.time_to_int64(df.time_)\ndf = df[(df.at >= {{.From}}) and (df.at <= {{.To}})]\ndf.namespace = df.ctx['namespace']\ndf.pod = df.ctx['pod']\ndf.hostname = px.upid_to_node_name(df.upid)\ndf = df[df.pod == '{{.Namespace}}/{{.Pod}}']\ndf = df[['time_', 'upid', 'namespace', 'pod', 'remote_addr', 'remote_port', 'local_addr', 'local_port', 'trace_role', 'encrypted', 'major_version', 'minor_version', 'content_type', 'req_headers', 'req_method', 'req_path', 'req_body', 'req_body_size', 'resp_headers', 'resp_status', 'resp_message', 'resp_body', 'resp_body_size', 'latency', 'hostname']]\npx.display(df)\n"
+    },
+    {
+      "alerts": ["R0005"],
+      "table": "dns_events",
+      "window": "5m",
+      "every": "1m",
+      "script": "import px\ndf = px.DataFrame(table='dns_events', start_time='-{{.Lookback}}s')\ndf.at = px.time_to_int64(df.time_)\ndf = df[(df.at >= {{.From}}) and (df.at <= {{.To}})]\ndf.namespace = df.ctx['namespace']\ndf.pod = df.ctx['pod']\ndf.hostname = px.upid_to_node_name(df.upid)\ndf = df[df.pod == '{{.Namespace}}/{{.Pod}}']\ndf = df[['time_', 'upid', 'namespace', 'pod', 'remote_addr', 'remote_port', 'local_addr', 'local_port', 'trace_role', 'encrypted', 'req_header', 'req_body', 'resp_header', 'resp_body', 'latency', 'hostname']]\npx.display(df)\n"
+    },
+    {
+      "alerts": ["R0011"],
+      "table": "conn_stats",
+      "window": "5m",
+      "every": "1m",
+      "script": "import px\ndf = px.DataFrame(table='conn_stats', start_time='-{{.Lookback}}s')\ndf.at = px.time_to_int64(df.time_)\ndf = df[(df.at >= {{.From}}) and (df.at <= {{.To}})]\ndf.namespace = df.ctx['namespace']\ndf.pod = df.ctx['pod']\ndf.hostname = px.upid_to_node_name(df.upid)\ndf = df[df.pod == '{{.Namespace}}/{{.Pod}}']\ndf = df[['time_', 'upid', 'namespace', 'pod', 'remote_addr', 'remote_port', 'trace_role', 'addr_family', 'protocol', 'ssl', 'conn_open', 'conn_close', 'conn_active', 'bytes_sent', 'bytes_recv', 'hostname']]\npx.display(df)\n"
+    }
+  ]
+}

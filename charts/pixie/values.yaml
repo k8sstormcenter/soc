@@ -1,0 +1,14 @@
+# Values for the Pixie fork's operator chart, the same Vizier that
+#   px deploy --vizier_version 0.14.20-aedx5 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+# installs (docs/install.md). Install it before the soc chart:
+#   helm install pixie pixie-operator-chart \
+#     --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.1.9 \
+#     -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey=<your deploy key>
+# The deploy key comes from the SOC cloud (UI, or px deploy-key create).
+version: 0.14.20-aedx5
+cloudAddr: soc.k8sstormcenter.com:443
+pemMemoryRequest: 2Gi
+pemMemoryLimit: 4Gi
+# On kernels 6.10 and later, as in docs/install.md:
+# patches:
+#   vizier-pem: '{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
