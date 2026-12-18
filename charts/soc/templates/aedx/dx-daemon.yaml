@@ -1,0 +1,75 @@
+{{- if .Values.aedx.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dx-daemon
+  namespace: aedx
+spec:
+  selector:
+    matchLabels:
+      name: dx-daemon
+  template:
+    metadata:
+      labels:
+        name: dx-daemon
+      annotations:
+        checksum/rules: {{ .Files.Get "files/aedx/rules.json" | sha256sum }}
+    spec:
+      containers:
+      - name: app
+        image: {{ include "soc.image" .Values.aedx.dxDaemon.image }}
+        env:
+        - name: HOST_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
+        - name: DX_PEM_ADDR
+          value: $(HOST_IP):50305
+        - name: DX_ALERTS_ADDR
+          value: $(HOST_IP):50405
+        - name: PL_JWT_SIGNING_KEY
+          valueFrom:
+            secretKeyRef:
+              name: dx-pem-direct
+              key: jwt-signing-key
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: alerts-key
+          mountPath: /etc/dx-alerts
+          readOnly: true
+        - name: rules
+          mountPath: /etc/dx-rules
+          readOnly: true
+        - name: rows-token
+          mountPath: /etc/aedx-rows
+          readOnly: true
+      volumes:
+      - name: alerts-key
+        secret:
+          secretName: node-agent-direct-jwt
+      - name: rules
+        configMap:
+          name: dx-rules
+      - name: rows-token
+        secret:
+          secretName: aedx-rows-token
+      securityContext:
+        runAsUser: 10100
+        runAsGroup: 10100
+        fsGroup: 10100
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+{{- end }}

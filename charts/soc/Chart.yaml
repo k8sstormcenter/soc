@@ -1,0 +1,17 @@
+apiVersion: v2
+name: soc
+description: >-
+  The SOC stack as one Helm release: ClickHouse, the kubescape sensor with its
+  rules, and the export and the daemon of the Pixie fork's Vizier release.
+  Pixie itself is installed first, as its own release.
+type: application
+version: 0.1.0
+dependencies:
+  - name: altinity-clickhouse-operator
+    version: 0.26.0
+    repository: https://helm.altinity.com
+    condition: clickhouse.enabled
+  - name: bob-daemon
+    version: 1.41.0-duckling262
+    repository: https://k8sstormcenter.github.io/helm-charts
+    condition: kubescape.enabled
