@@ -4,6 +4,8 @@ kind: ClickHouseKeeperInstallation
 metadata:
   name: forensic-keeper
   namespace: clickhouse
+  annotations:
+    helm.sh/resource-policy: keep
 spec:
   configuration:
     clusters:

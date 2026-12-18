@@ -69,9 +69,21 @@ account and roles, which are deleted when the Jobs succeed.
 
 `helm uninstall soc -n honey` leaves the following in place:
 - the namespaces;
-- ClickHouse's volumes;
+- the ClickHouse installation and keeper, which keep running with their volumes;
 - the operator's login Secret;
 - the rows token;
 - the certificates.
 
-A new install reuses them.
+A new install with the same release name takes them over again.
+
+The sensor chart deletes its store's volume (`bob-keeper` in `honey`), which holds the learned profiles.
+
+To remove ClickHouse and its data as well, delete it while its operator is still running, then uninstall:
+
+```sh
+kubectl -n clickhouse delete chi forensic-soc-db
+kubectl -n clickhouse delete chk forensic-keeper
+helm uninstall soc -n honey
+```
+
+If the operator is deleted first, the installation cannot be deleted, because its finalizer is never processed.

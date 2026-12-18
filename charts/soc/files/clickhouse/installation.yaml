@@ -3,6 +3,8 @@ kind: ClickHouseInstallation
 metadata:
   name: forensic-soc-db
   namespace: clickhouse
+  annotations:
+    helm.sh/resource-policy: keep
 spec:
   configuration:
     zookeeper:
