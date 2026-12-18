@@ -1,0 +1,37 @@
+{{- define "soc.chi" -}}
+{{ .Files.Get "files/clickhouse/installation.yaml" }}
+{{- end }}
+
+{{- define "soc.hookImage" -}}
+{{ .Values.hooks.image.repository }}:{{ .Values.hooks.image.tag }}
+{{- end }}
+
+{{- define "soc.image" -}}
+{{ .repository }}:{{ .tag }}{{ if .digest }}@{{ .digest }}{{ end }}
+{{- end }}
+
+{{- define "soc.hookAnnotations" -}}
+helm.sh/hook: pre-install,pre-upgrade,post-install,post-upgrade
+helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+{{- end }}
+
+{{- define "soc.setupNamespaces" -}}
+{{- $ns := dict -}}
+{{- if .Values.clickhouse.enabled }}{{ $_ := set $ns "clickhouse" true }}{{ $_ := set $ns "aedx" true }}{{ $_ := set $ns "pl" true }}{{ end -}}
+{{- if .Values.aedx.enabled }}{{ $_ := set $ns "aedx" true }}{{ end -}}
+{{- $consumer := (index .Values "bob-daemon" "nodeAgent" "directAlerts" "consumerNamespace") | default "" -}}
+{{- if and .Values.kubescape.enabled $consumer }}{{ $_ := set $ns $consumer true }}{{ end -}}
+{{ keys $ns | sortAlpha | join " " }}
+{{- end }}
+
+{{- define "soc.podSecurity" -}}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1001
+  capabilities:
+    drop: ["ALL"]
+  seccompProfile:
+    type: RuntimeDefault
+{{- end }}
