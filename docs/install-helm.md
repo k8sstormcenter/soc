@@ -20,7 +20,8 @@ Pixie stays a release of its own for these reasons:
 Pixie, then the Pixie API key and the pull secrets of the README, then soc:
 
 ```sh
-helm install pixie <pixie fork>/k8s/operator/chart \
+helm install pixie pixie-operator-chart \
+  --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.0 \
   -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey=<your deploy key>
 kubectl -n pl wait --for=create secret/pl-cluster-secrets --timeout=15m
 
