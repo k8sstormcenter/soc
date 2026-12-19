@@ -7,12 +7,10 @@
     (dict "apiGroups" (list "apps") "resources" (list "statefulsets") "verbs" (list "get" "list" "watch"))
     (dict "apiGroups" (list "clickhouse.altinity.com") "resources" (list "clickhouseinstallations") "verbs" (list "get"))
     (dict "apiGroups" (list "clickhouse-keeper.altinity.com") "resources" (list "clickhousekeeperinstallations") "verbs" (list "get")))
-  "aedx" (list
-    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch"))
-    (dict "apiGroups" (list "apps") "resources" (list "deployments") "verbs" (list "get" "patch")))
   "pl" (list
-    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch"))) }}
-{{- range $ns := list "clickhouse" "aedx" "pl" }}
+    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch"))
+    (dict "apiGroups" (list "apps") "resources" (list "deployments") "verbs" (list "get" "patch"))) }}
+{{- range $ns := list "clickhouse" "pl" }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
