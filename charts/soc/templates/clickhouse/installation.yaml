@@ -1,0 +1,3 @@
+{{- if .Values.clickhouse.enabled }}
+{{ include "soc.chi" . }}
+{{- end }}

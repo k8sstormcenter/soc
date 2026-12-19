@@ -1,0 +1,167 @@
+{{- if .Values.aedx.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-adaptive-export
+rules:
+- apiGroups:
+  - profiles.sbob
+  resources:
+  - runtimeprofiles
+  - rogueartifacts
+  verbs:
+  - get
+  - list
+# One ConfigMap, by name.
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  resourceNames:
+  - bob-daemon-bundle-policy
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}-adaptive-export
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}-adaptive-export
+subjects:
+- kind: ServiceAccount
+  name: pl-adaptive-export-service-account
+  namespace: pl
+---
+# adaptive-export: node-local forensic capture operator. DaemonSet so each pod
+# queries its own node's vizier-pem (pem-direct). Secret seeded per-cluster.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: adaptive-export
+  namespace: pl
+  labels: {name: adaptive-export, plane: control}
+spec:
+  selector:
+    matchLabels: {name: adaptive-export}
+  template:
+    metadata:
+      labels: {name: adaptive-export, plane: control}
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: kubernetes.io/os, operator: In, values: [linux]}
+      serviceAccountName: pl-adaptive-export-service-account
+      imagePullSecrets: [{name: {{ .Values.aedx.adaptiveExport.pullSecret }}}]
+      initContainers:
+      - name: wait-for-clickhouse
+        image: {{ include "soc.hookImage" . }}
+        command: [bash, -c, 'until timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/8443" 2>/dev/null; do sleep 3; done']
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {cpu: 100m, memory: 64Mi}
+      containers:
+      - name: adaptive-export
+        image: {{ include "soc.image" .Values.aedx.adaptiveExport.image }}
+        ports:
+        - {name: control, containerPort: 9100, hostPort: 9100}
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {cpu: "1", memory: 1Gi}
+        env:
+        - name: HOST_IP
+          valueFrom: {fieldRef: {fieldPath: status.hostIP}}
+        # Profiling listener, bound to loopback: unreachable from the cluster,
+        # reachable through `kubectl port-forward` for a heap or CPU sample.
+        - {name: AE_PPROF_ADDR, value: "127.0.0.1:6061"}
+        - name: ADAPTIVE_VIZIER_DIRECT_ADDR
+          value: "$(HOST_IP):50305"
+        - name: PL_JWT_SIGNING_KEY
+          valueFrom: {secretKeyRef: {name: pl-cluster-secrets, key: jwt-signing-key}}
+        # The key above is read once at start. The mounted copy below is kept
+        # current by the kubelet when the secret is replaced.
+        - name: ADAPTIVE_JWT_KEY_FILE
+          value: /var/run/pl-cluster-secrets/jwt-signing-key
+        - name: PX_DISABLE_TLS
+          value: "1"
+        - name: PL_NAMESPACE
+          valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+        - name: NODE_NAME
+          valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+        - name: PIXIE_API_KEY
+          valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: pixie-api-key}}
+        - name: CLICKHOUSE_DSN
+          valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: clickhouse-dsn}}
+        # Only the export writes to the store. The Vizier holds a read login
+        # and gets no sink of its own.
+        - name: ADAPTIVE_ENSURE_RETENTION_PLUGIN
+          value: "false"
+        - name: KUBESCAPE_TABLE
+          value: "kubescape_logs"
+        - name: EXPORT_MODE
+          value: "never"
+        # Control surface: TLS (certs below) and bearer-JWT auth (PL_JWT_SIGNING_KEY).
+        - name: CONTROL_ADDR
+          value: ":9100"
+        - name: ADAPTIVE_PUSH_PIXIE_ROWS
+          value: "true"
+        # Capture is driven by the control surface only; no kubescape_logs poll.
+        - name: ADAPTIVE_TRIGGER_POLL
+          value: "false"
+        # Convert any evidence table still on a plain MergeTree. Leader-only,
+        # and a no-op once every table has been converted.
+        - name: ADAPTIVE_MIGRATE_ENGINES
+          value: "true"
+        - name: ADAPTIVE_RECONCILE
+          value: "true"
+        - name: DEPLOY_TRACEPOINTS
+          value: "true"
+        - name: INSTALL_PRESET_SCRIPTS
+          value: "false"
+        - name: ADAPTIVE_MAX_INFLIGHT_QUERIES_GLOBAL
+          value: "4"
+        - name: ADAPTIVE_ORDER_CHUNK_SEC
+          value: "600"
+        - name: VERBOSE
+          value: "false"
+        volumeMounts:
+        - {name: certs, mountPath: /certs, readOnly: true}
+        - {name: signing-key, mountPath: /var/run/pl-cluster-secrets, readOnly: true}
+        # The login to ClickHouse (tree/clickhouse-lab/ensure-tls.sh).
+        - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+          seccompProfile: {type: RuntimeDefault}
+      volumes:
+      - name: certs
+        secret: {secretName: service-tls-certs}
+      - name: ch-client
+        secret: {secretName: adaptive-export-clickhouse-tls}
+      - name: signing-key
+        secret:
+          secretName: pl-cluster-secrets
+          items: [{key: jwt-signing-key, path: jwt-signing-key}]
+      securityContext:
+        runAsUser: 10100
+        runAsGroup: 10100
+        fsGroup: 10100
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: adaptive-export-control
+  namespace: pl
+spec:
+  selector: {name: adaptive-export}
+  internalTrafficPolicy: Local   # dx reaches its co-located (same-node) AE
+  ports:
+  - {name: control, port: 9100, targetPort: 9100}
+{{- end }}

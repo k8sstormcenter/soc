@@ -1,0 +1,92 @@
+clickhouse:
+  enabled: true
+  tls:
+    # Validity of the ClickHouse certificates, and how many days before the end
+    # they are made anew (pre-upgrade).
+    days: 365
+    renewDays: 30
+
+kubescape:
+  enabled: true
+
+# The export runs in Pixie's namespace pl and the daemon in honey. Both need
+# Pixie in pl first. Their images are private: the pull secrets are made
+# before the install (docs/install-helm.md).
+aedx:
+  enabled: true
+  adaptiveExport:
+    image:
+      repository: docker.io/tanzeee/adaptive-export
+      tag: 0.16.85-69b9f2d
+      digest: sha256:0c81734b9eb2cf249e762c639a8b80789782183eec11353fd7db5cd54229229f
+    pullSecret: adaptive-export-pull
+  dxDaemon:
+    image:
+      repository: docker.io/tanzeee/dx-daemon
+      tag: 0.6.0-active-rc116
+      digest: sha256:f11a7d8b0d963f302fe2caf698c0110405336955d618967b5a6a9662aeb34766
+    pullSecret: dx-pull
+
+clusterDomain: cluster.local
+
+# The image of the install and upgrade Jobs: kubectl, openssl and a shell.
+hooks:
+  image:
+    repository: docker.io/billofbehavior/bob-operator
+    tag: kubectl-1.36.1
+  activeDeadlineSeconds: 900
+
+altinity-clickhouse-operator:
+  fullnameOverride: clickhouse-operator-altinity-clickhouse-operator
+  namespaceOverride: clickhouse
+
+bob-daemon:
+  # certgen owns the storage TLS material in the cluster, as it did when skaffold
+  # installed the chart.
+  certificates:
+    strategy: initContainer
+  nodeAgent:
+    env:
+      - name: NodeName
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - name: ENABLE_PROFILER
+        value: "1"
+    directAlerts:
+      enabled: true
+      port: 50405
+      jwtPublicKeySecret: node-agent-direct-jwt-pub
+      # The chart's pre-install Job makes the keypair if it is absent. The private
+      # half stays in honey, where dx-daemon runs.
+      keygen:
+        enabled: true
+    config:
+      # Nothing in soc-stack deploys Alertmanager. With a URL set, every rule hit
+      # is also a failed POST (DNS: no such host) logged at warn — one per alert.
+      # The path that feeds ClickHouse is stdoutExporter -> vector, chart default.
+      alertManagerExporterUrls: []
+      maxLearningPeriod: 24h
+      learningPeriod: 10m
+      updatePeriod: 10000m
+  capabilities:
+    runtimeDetection: enable
+    hostProfileService: enable
+    nodeSbomGeneration: disable
+    admissionController: disable
+  alertCRD:
+    # false: the chart's own upstream ap.*/nn.* default rules would replace soc's
+    # cp.* rules for the cp.* node-agent -> "undeclared reference to 'ap'" and zero
+    # detections. soc owns templates/kubescape/default-rules.yaml and
+    # rule-alert-binding.yaml.
+    installDefault: false
+    scopeClustered: true
+  imagePullSecrets: duckling-pull
+  clusterName: bobexample
+  namespace: honey
+  excludeNamespaces: "kubescape,kube-system,kube-public,kube-node-lease,local-path-storage,gmp-system,gmp-public,storm,lightening,cert-manager,kube-flannel,ingress-nginx,honey,clickhouse,chain-loadgen,pl,olm,px-operator,tailscale-system,traefik,cilium-secrets,external-dns"
+
+  storage:
+    env:
+      - name: ENABLE_PROFILER
+        value: "1"

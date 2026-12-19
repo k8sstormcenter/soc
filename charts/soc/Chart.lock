@@ -1,0 +1,9 @@
+dependencies:
+- name: altinity-clickhouse-operator
+  repository: https://helm.altinity.com
+  version: 0.26.0
+- name: bob-daemon
+  repository: https://k8sstormcenter.github.io/helm-charts
+  version: 1.41.0-duckling275
+digest: sha256:f3677f43b95775673da1efdea486201136ec12df2200d800019883b53e6e5194
+generated: "2026-12-19T13:42:20.097328889Z"
