@@ -1,0 +1,92 @@
+{{- if .Values.clickhouse.enabled }}
+{{- $rules := dict
+  "clickhouse" (list
+    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch"))
+    (dict "apiGroups" (list "") "resources" (list "pods") "verbs" (list "get" "list" "watch" "delete"))
+    (dict "apiGroups" (list "") "resources" (list "pods/exec") "verbs" (list "create"))
+    (dict "apiGroups" (list "apps") "resources" (list "statefulsets") "verbs" (list "get" "list" "watch"))
+    (dict "apiGroups" (list "clickhouse.altinity.com") "resources" (list "clickhouseinstallations") "verbs" (list "get"))
+    (dict "apiGroups" (list "clickhouse-keeper.altinity.com") "resources" (list "clickhousekeeperinstallations") "verbs" (list "get")))
+  "pl" (list
+    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch")))
+  "honey" (list
+    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch"))) }}
+{{- range $ns := list "clickhouse" "pl" "honey" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $.Release.Name }}-setup
+  namespace: {{ $ns }}
+  annotations:
+    {{- include "soc.hookAnnotations" $ | nindent 4 }}
+    helm.sh/hook-weight: "-15"
+rules:
+  {{- toYaml (index $rules $ns) | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $.Release.Name }}-setup
+  namespace: {{ $ns }}
+  annotations:
+    {{- include "soc.hookAnnotations" $ | nindent 4 }}
+    helm.sh/hook-weight: "-15"
+subjects:
+  - kind: ServiceAccount
+    name: {{ $.Release.Name }}-setup
+    namespace: {{ $.Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $.Release.Name }}-setup
+{{- end }}
+{{- range $job := list
+  (dict "name" "clickhouse-tls" "hook" "pre-install,pre-upgrade" "weight" "-10"
+        "run" "sh /scripts/ensure-tls.sh")
+  (dict "name" "clickhouse-rendered" "hook" "post-install,post-upgrade" "weight" "0"
+        "run" "sh /scripts/check-rendered.sh") }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $.Release.Name }}-{{ $job.name }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    helm.sh/hook: {{ $job.hook }}
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: {{ $job.weight | quote }}
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ $.Values.hooks.activeDeadlineSeconds }}
+  template:
+    spec:
+      serviceAccountName: {{ $.Release.Name }}-setup
+      restartPolicy: Never
+      containers:
+        - name: {{ $job.name }}
+          image: {{ include "soc.hookImage" $ }}
+          command: ["sh", "-c", {{ $job.run | quote }}]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: CH_TLS_DAYS
+              value: {{ $.Values.clickhouse.tls.days | quote }}
+            - name: CH_TLS_RENEW_DAYS
+              value: {{ $.Values.clickhouse.tls.renewDays | quote }}
+            - name: CLUSTER_DOMAIN
+              value: {{ $.Values.clusterDomain | quote }}
+          {{- include "soc.podSecurity" $ | nindent 10 }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ $.Release.Name }}-setup
+        - name: tmp
+          emptyDir: {}
+{{- end }}
+{{- end }}
