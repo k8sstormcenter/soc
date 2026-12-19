@@ -23,8 +23,15 @@ helm install pixie pixie-operator-chart \
 kubectl -n pl wait --for=create secret/pl-cluster-secrets --timeout=15m
 
 helm dependency build charts/soc
-helm install soc charts/soc -n honey --create-namespace --wait --timeout 15m
+helm install soc charts/soc -n honey --create-namespace --timeout 15m
+kubectl -n aedx rollout status deploy/adaptive-export --timeout=10m
+kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 ```
+
+Do not pass `--wait` to the first install. The export needs the schema, and
+the schema Job runs after the install, which `--wait` holds back until the
+export is ready. The install returns once the schema is loaded; the export
+restarts until then. `helm upgrade` can use `--wait`.
 
 The deploy key comes from the SOC cloud, from its UI or from `px deploy-key create`.
 
