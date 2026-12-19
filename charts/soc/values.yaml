@@ -9,8 +9,8 @@ clickhouse:
 kubescape:
   enabled: true
 
-# The export and the daemon of the Pixie fork's Vizier release, in namespace
-# aedx. They need Pixie in namespace pl, at the same release.
+# The export and the daemon of the Pixie fork's Vizier release. They run in
+# Pixie's namespace pl and need Pixie there, at the same release.
 aedx:
   enabled: true
   adaptiveExport:
@@ -53,7 +53,7 @@ bob-daemon:
       jwtPublicKeySecret: node-agent-direct-jwt-pub
       # The chart's pre-install Job makes the keypair if it is absent. The private
       # half goes straight to the daemon's namespace, so nothing copies it.
-      consumerNamespace: aedx
+      consumerNamespace: pl
       keygen:
         enabled: true
     config:

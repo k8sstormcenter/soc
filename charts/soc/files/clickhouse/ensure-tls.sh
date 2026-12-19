@@ -27,7 +27,7 @@ SERVER=forensic-soc-db-tls
 # installation.yaml without a line here stops the run, and so does a line
 # without its user.
 PLACES="
-adaptive_export:aedx:adaptive-export-clickhouse-tls
+adaptive_export:pl:adaptive-export-clickhouse-tls
 forensic_analyst:pl:clickhouse-client-tls
 "
 DAYS=${CH_TLS_DAYS:-365}
@@ -140,8 +140,8 @@ echo "ClickHouse certificates made for the server and $(echo $USERS | sed 's/ /,
 if $renewal; then
   kubectl -n "$CH_NS" delete pod -l "clickhouse.altinity.com/chi=$CHI" --ignore-not-found >/dev/null
   echo "ClickHouse restarted with the new certificate"
-  if kubectl -n aedx get deployment adaptive-export >/dev/null 2>&1; then
-    kubectl -n aedx rollout restart deployment adaptive-export >/dev/null
+  if kubectl -n pl get deployment adaptive-export >/dev/null 2>&1; then
+    kubectl -n pl rollout restart deployment adaptive-export >/dev/null
     echo "the export restarted with the new certificate"
   fi
 fi

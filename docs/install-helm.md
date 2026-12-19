@@ -8,7 +8,7 @@ stays the supported install.
 2. **soc**, the chart in `charts/soc`, with:
    - ClickHouse (the Altinity operator chart and the installation),
    - the kubescape sensor (the bob-daemon chart) and its rules,
-   - the export and the daemon of the Vizier release, in namespace `aedx`.
+   - the export and the daemon of the Vizier release, in Pixie's namespace `pl`.
 
 Pixie stays a release of its own for these reasons:
 - Vizier comes up minutes after its operator.
@@ -24,7 +24,7 @@ kubectl -n pl wait --for=create secret/pl-cluster-secrets --timeout=15m
 
 helm dependency build charts/soc
 helm install soc charts/soc -n honey --create-namespace --timeout 15m
-kubectl -n aedx rollout status deploy/adaptive-export --timeout=10m
+kubectl -n pl rollout status deploy/adaptive-export --timeout=10m
 kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 ```
 
@@ -65,10 +65,11 @@ account and roles, which are deleted when the Jobs succeed.
 |---|---|
 | `ensure-operator-login.sh` | pre-install Job, same script |
 | `ensure-tls.sh` | pre-install/pre-upgrade Job, same script; it renews the certificates within `renewDays` of their end |
-| `ensure-direct-jwt.sh` | the sensor chart's own pre-install keygen Job. The private key goes straight to `aedx`. |
+| `ensure-direct-jwt.sh` | the sensor chart's own pre-install keygen Job. The private key goes straight to `pl`. |
 | schema load and image check after the deploy | post-install/post-upgrade Job, same commands |
 | port, user and database read from `installation.yaml` with sed | read from the same file when the chart is rendered |
-| `aedx-rows-token`, copy of Pixie's signing key | chart objects; the token is kept across upgrades |
+| `aedx-rows-token` | a chart object, kept across upgrades |
+| copy of Pixie's signing key | not needed: the daemon runs in `pl` and reads `pl-cluster-secrets` |
 | `resourceSelector` deny, server-side apply flags | not needed |
 | `retire-vector.sh` | not carried over: a one-time cleanup |
 

@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: adaptive-export
-  namespace: aedx
+  namespace: pl
 spec:
   replicas: 1
   selector:
@@ -88,7 +88,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: adaptive-export
-  namespace: aedx
+  namespace: pl
 spec:
   type: ClusterIP
   ports:
@@ -103,7 +103,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: adaptive-export
-  namespace: aedx
+  namespace: pl
 spec:
   podSelector:
     matchLabels:

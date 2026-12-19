@@ -95,7 +95,7 @@ spec:
 
       # Export user. It may make tables in forensic_db and insert into the tables
       # of that database, and nothing else. The views read the same database. Its certificate is the Secret
-      # aedx/adaptive-export-clickhouse-tls.
+      # pl/adaptive-export-clickhouse-tls.
       adaptive_export/profile: export_service
       adaptive_export/ssl_certificates/common_name: adaptive_export
       adaptive_export/networks/ip: "::/0"
