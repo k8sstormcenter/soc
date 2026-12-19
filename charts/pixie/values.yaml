@@ -1,0 +1,12 @@
+# Values for the Pixie fork's operator chart (k8s/operator/chart), which runs
+# the operator without OLM. The same Vizier that
+#   px deploy --vizier_version 0.14.19-anc10-bpf7 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+# installs (README). Install it before the soc chart (docs/install-helm.md),
+# with --set deployKey=<your deploy key>.
+version: 0.14.19-anc10-bpf7
+cloudAddr: soc.k8sstormcenter.com:443
+pemMemoryRequest: 2Gi
+pemMemoryLimit: 4Gi
+# On kernels 6.10 and later, as in the README:
+# patches:
+#   vizier-pem: '{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'

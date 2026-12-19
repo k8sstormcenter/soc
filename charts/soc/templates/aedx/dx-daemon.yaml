@@ -1,0 +1,139 @@
+{{- if .Values.aedx.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: dx-daemon, namespace: honey}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: dx-daemon-kubescape-reader}
+rules:
+- apiGroups: ["profiles.sbob"]
+  resources: ["runtimeprofiles", "rogueartifacts"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["nodes", "pods", "services"]
+  verbs: ["get", "list"]
+- apiGroups: ["discovery.k8s.io"]
+  resources: ["endpointslices"]
+  verbs: ["get", "list"]
+- apiGroups: ["cilium.io"]
+  resources: ["ciliumnodes"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: dx-daemon-kubescape-reader}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: dx-daemon-kubescape-reader}
+subjects: [{kind: ServiceAccount, name: dx-daemon, namespace: honey}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: dx-daemon-kssync, namespace: honey}
+rules:
+- apiGroups: ["coordination.k8s.io"]
+  resources: ["leases"]
+  resourceNames: ["dx-kssync"]
+  verbs: ["get", "update"]
+- apiGroups: ["coordination.k8s.io"]
+  resources: ["leases"]
+  verbs: ["create"]
+- apiGroups: [""]
+  resources: ["configmaps"]
+  resourceNames: ["bob-daemon-bundle-policy"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: dx-daemon-kssync, namespace: honey}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: dx-daemon-kssync}
+subjects: [{kind: ServiceAccount, name: dx-daemon, namespace: honey}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: dx-daemon-signing-key, namespace: pl}
+rules:
+- apiGroups: [""]
+  resources: ["secrets"]
+  resourceNames: ["pl-cluster-secrets"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: dx-daemon-signing-key, namespace: pl}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: dx-daemon-signing-key}
+subjects: [{kind: ServiceAccount, name: dx-daemon, namespace: honey}]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dx-daemon
+  namespace: honey
+  labels: {app: dx-daemon}
+spec:
+  selector: {matchLabels: {app: dx-daemon}}
+  template:
+    metadata:
+      labels: {app: dx-daemon}
+    spec:
+      serviceAccountName: dx-daemon
+      imagePullSecrets: [{name: {{ .Values.aedx.dxDaemon.pullSecret }}}]
+      tolerations: [{operator: Exists}]
+      terminationGracePeriodSeconds: 35
+      containers:
+      - name: dx-daemon
+        image: {{ include "soc.image" .Values.aedx.dxDaemon.image }}
+        imagePullPolicy: IfNotPresent
+        ports:
+        - {name: findings, containerPort: 9099, hostPort: 9099}
+        env:
+        - {name: NODE_NAME, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}
+        - {name: HOST_IP, valueFrom: {fieldRef: {fieldPath: status.hostIP}}}
+        - {name: POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+        - {name: DX_CAPTURE_POLICY, value: "adaptive_base"}
+        - {name: DX_RECEIVER_TLS, value: "1"}
+        - {name: AE_CONTROL_ADDR, value: "https://adaptive-export-control.pl.svc.cluster.local:9100"}
+        - {name: PX_API_KEY, valueFrom: {secretKeyRef: {name: dx-pixie-auth, key: api-key, optional: true}}}
+        - {name: PX_CLUSTER_ID, valueFrom: {secretKeyRef: {name: dx-pixie-auth, key: cluster-id, optional: true}}}
+        - {name: PX_CLOUD_ADDR, valueFrom: {secretKeyRef: {name: dx-pixie-auth, key: cloud-addr, optional: true}}}
+        - {name: DX_BENCH, value: "pemdirect"}
+        - {name: PL_JWT_SIGNING_KEY, valueFrom: {secretKeyRef: {name: dx-vizier-direct, key: jwt-signing-key, optional: true}}}
+        - {name: DX_VIZIER_DIRECT_ADDR, value: "vizier-query-broker-svc.pl.svc.cluster.local:50300"}
+        - {name: PX_DISABLE_TLS, value: "1"}
+        - {name: DX_PX_TIMEOUT_S, value: "90"}
+        - {name: DX_TELEMETRY_CACHE, value: "1"}
+        - {name: DX_WORKERS, value: "4"}
+        - {name: DX_FOREST_SCOPE, value: "1"}
+        - {name: DX_PRECORRELATE_GRAPH, value: "1"}
+        - {name: DX_NARROW_WINDOW_BEFORE_MS, value: "150"}
+        - {name: DX_NARROW_WINDOW_AFTER_MS, value: "150"}
+        # Read login to ClickHouse: the certificate below names the user.
+        - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8443/forensic_db"}
+        readinessProbe:
+          httpGet: {path: /healthz, port: 9099, scheme: HTTPS}
+          initialDelaySeconds: 3
+          periodSeconds: 10
+        resources:
+          requests: {cpu: 50m, memory: 1Gi}
+          limits: {cpu: "2", memory: 3Gi}
+        volumeMounts:
+        # Signing half of the direct alert stream keypair (tree/kubescape/ensure-direct-jwt.sh).
+        - {name: alert-key, mountPath: /etc/dx/node-agent-direct-jwt, readOnly: true}
+        # The login to ClickHouse (tree/clickhouse-lab/ensure-tls.sh).
+        - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
+      volumes:
+      - name: alert-key
+        secret: {secretName: node-agent-direct-jwt}
+      - name: ch-client
+        secret: {secretName: dx-clickhouse-tls}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dx-daemon
+  namespace: honey
+spec:
+  selector: {app: dx-daemon}
+  internalTrafficPolicy: Local
+  ports:
+  - {name: findings, port: 9099, targetPort: 9099}
+{{- end }}
