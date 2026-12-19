@@ -17,8 +17,8 @@ helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 
 {{- define "soc.setupNamespaces" -}}
 {{- $ns := dict -}}
-{{- if .Values.clickhouse.enabled }}{{ $_ := set $ns "clickhouse" true }}{{ $_ := set $ns "aedx" true }}{{ $_ := set $ns "pl" true }}{{ end -}}
-{{- if .Values.aedx.enabled }}{{ $_ := set $ns "aedx" true }}{{ end -}}
+{{- if .Values.clickhouse.enabled }}{{ $_ := set $ns "clickhouse" true }}{{ $_ := set $ns "pl" true }}{{ end -}}
+{{- if .Values.aedx.enabled }}{{ $_ := set $ns "pl" true }}{{ end -}}
 {{- $consumer := (index .Values "bob-daemon" "nodeAgent" "directAlerts" "consumerNamespace") | default "" -}}
 {{- if and .Values.kubescape.enabled $consumer }}{{ $_ := set $ns $consumer true }}{{ end -}}
 {{ keys $ns | sortAlpha | join " " }}

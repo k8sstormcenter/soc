@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: dx-daemon
-  namespace: aedx
+  namespace: pl
 spec:
   selector:
     matchLabels:
@@ -30,7 +30,7 @@ spec:
         - name: PL_JWT_SIGNING_KEY
           valueFrom:
             secretKeyRef:
-              name: dx-pem-direct
+              name: pl-cluster-secrets
               key: jwt-signing-key
         resources:
           requests:

@@ -10,18 +10,18 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: adaptive-export-clickhouse
-  namespace: aedx
+  namespace: pl
 data:
   endpoint: https://clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:{{ $port }}
   database: {{ $database }}
   user: {{ $user }}
 ---
-{{- $token := lookup "v1" "Secret" "aedx" "aedx-rows-token" }}
+{{- $token := lookup "v1" "Secret" "pl" "aedx-rows-token" }}
 apiVersion: v1
 kind: Secret
 metadata:
   name: aedx-rows-token
-  namespace: aedx
+  namespace: pl
   annotations:
     helm.sh/resource-policy: keep
 type: Opaque
@@ -34,19 +34,10 @@ data:
 {{- fail "Pixie is not installed in namespace pl: install it first (docs/install-helm.md), or set aedx.enabled=false" }}
 {{- end }}
 apiVersion: v1
-kind: Secret
-metadata:
-  name: dx-pem-direct
-  namespace: aedx
-type: Opaque
-data:
-  jwt-signing-key: {{ if $pl }}{{ index $pl.data "jwt-signing-key" }}{{ end }}
----
-apiVersion: v1
 kind: ConfigMap
 metadata:
   name: dx-rules
-  namespace: aedx
+  namespace: pl
 data:
   rules.json: |
     {{- .Files.Get "files/aedx/rules.json" | nindent 4 }}
