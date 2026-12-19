@@ -1,0 +1,96 @@
+{{- $nsList := include "soc.setupNamespaces" . | trim }}
+{{- if $nsList }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-setup
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "soc.hookAnnotations" . | nindent 4 }}
+    helm.sh/hook-weight: "-30"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-setup
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "soc.hookAnnotations" . | nindent 4 }}
+    helm.sh/hook-weight: "-30"
+data:
+  {{- range $f, $_ := .Files.Glob "files/clickhouse/*" }}
+  {{ base $f }}: |
+    {{- $.Files.Get $f | nindent 4 }}
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-setup-namespaces
+  annotations:
+    {{- include "soc.hookAnnotations" . | nindent 4 }}
+    helm.sh/hook-weight: "-30"
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: {{ splitList " " $nsList | toJson }}
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}-setup-namespaces
+  annotations:
+    {{- include "soc.hookAnnotations" . | nindent 4 }}
+    helm.sh/hook-weight: "-30"
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-setup
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}-setup-namespaces
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-namespaces
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-20"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ .Values.hooks.activeDeadlineSeconds }}
+  template:
+    spec:
+      serviceAccountName: {{ .Release.Name }}-setup
+      restartPolicy: Never
+      containers:
+        - name: namespaces
+          image: {{ include "soc.hookImage" . }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              for ns in {{ $nsList }}; do
+                kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+                echo "namespace $ns present"
+              done
+          env:
+            - name: HOME
+              value: /tmp
+          {{- include "soc.podSecurity" . | nindent 10 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

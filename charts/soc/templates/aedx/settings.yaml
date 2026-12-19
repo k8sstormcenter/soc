@@ -1,0 +1,53 @@
+{{- if .Values.aedx.enabled }}
+{{- $chi := include "soc.chi" . }}
+{{- $port := regexFind "[0-9]+" (regexFind "https_port: *\"[0-9]+\"" $chi) }}
+{{- $user := regexReplaceAll "^.*: *" (regexFind "adaptive_export/ssl_certificates/common_name: *[A-Za-z_][A-Za-z0-9_]*" $chi) "" }}
+{{- $database := regexReplaceAll "^.* ON ([A-Za-z_][A-Za-z0-9_]*)\\.\\*\"$" (regexFind "adaptive_export/grants/query: *\"GRANT .* ON [A-Za-z_][A-Za-z0-9_]*\\.\\*\"" $chi) "${1}" }}
+{{- if not (and $port $user $database) }}
+{{- fail "files/clickhouse/installation.yaml lacks the https port, the export's user or its grant" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: adaptive-export-clickhouse
+  namespace: aedx
+data:
+  endpoint: https://clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:{{ $port }}
+  database: {{ $database }}
+  user: {{ $user }}
+---
+{{- $token := lookup "v1" "Secret" "aedx" "aedx-rows-token" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: aedx-rows-token
+  namespace: aedx
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  token: {{ if $token }}{{ index $token.data "token" }}{{ else }}{{ randAlphaNum 43 | b64enc }}{{ end }}
+---
+{{- $online := lookup "v1" "Namespace" "" "kube-system" }}
+{{- $pl := lookup "v1" "Secret" "pl" "pl-cluster-secrets" }}
+{{- if and $online (not $pl) }}
+{{- fail "Pixie is not installed in namespace pl: install it first (docs/install-helm.md), or set aedx.enabled=false" }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: dx-pem-direct
+  namespace: aedx
+type: Opaque
+data:
+  jwt-signing-key: {{ if $pl }}{{ index $pl.data "jwt-signing-key" }}{{ end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dx-rules
+  namespace: aedx
+data:
+  rules.json: |
+    {{- .Files.Get "files/aedx/rules.json" | nindent 4 }}
+{{- end }}
