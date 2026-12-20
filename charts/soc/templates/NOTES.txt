@@ -1,0 +1,17 @@
+SOC stack installed (release: {{ .Release.Name }}).
+
+ClickHouse defaults:
+  - System logs: processors_profile_log, trace_log, asynchronous_metric_log, and metric_log disabled; part_log and query_log retain 3 days (TTL).
+  - Read profile: dx_reader uses the dedicated dx_reader profile (readonly=2, allow_ddl=0, max_execution_time=60s, max_threads=2, max_concurrent_queries_for_user=16, max_memory_usage=1.5GB, max_memory_usage_for_user=2GB).
+
+bobAutoSBoB (suggest-only):
+  - Enabled: {{ .Values.bobAutoSBoB.enabled }}
+  - Warmup duration: {{ .Values.bobAutoSBoB.warmupDuration }}
+  - Suggestions are NEVER auto-bound to workloads (enforced by RBAC: no Deployment/StatefulSet/DaemonSet patch permissions).
+  - Review available suggestions:
+      bobctl suggest --available
+  - Apply and bind explicitly when ready:
+      bobctl apply -f <sbob.yaml> --bind <kind>/<name>
+{{- if and .Values.bobAutoSBoB.enabled (not .Values.bobAutoSBoB.image.repository) }}
+  - Note: bobAutoSBoB.image.repository is empty, so only the ServiceAccount and RBAC were rendered. Set bobAutoSBoB.image.repository to enable the CronJob.
+{{- end }}

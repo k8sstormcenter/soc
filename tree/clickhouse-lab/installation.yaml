@@ -16,6 +16,22 @@ spec:
         shardsCount: 1
         replicasCount: 1
 
+    files:
+      config.d/system-logs.xml: |
+        <clickhouse>
+          <processors_profile_log remove="1"/>
+          <trace_log remove="1"/>
+          <asynchronous_metric_log remove="1"/>
+          <metric_log remove="1"/>
+          <part_log>
+            <engine>ENGINE = MergeTree PARTITION BY toYYYYMM(event_date) ORDER BY (event_date, event_time) TTL event_date + INTERVAL 3 DAY DELETE</engine>
+          </part_log>
+          <query_log>
+            <flush_interval_milliseconds>5000</flush_interval_milliseconds>
+            <engine>ENGINE = MergeTree PARTITION BY toYYYYMM(event_date) ORDER BY (event_date, event_time) TTL event_date + INTERVAL 3 DAY DELETE</engine>
+          </query_log>
+        </clickhouse>
+
     settings:
       logger/level: information
       background_pool_size: "16"
@@ -62,6 +78,15 @@ spec:
       forensic_analyst/max_memory_usage: "1500000000"
       forensic_analyst/max_memory_usage_for_user: "2500000000"
 
+      # dx_reader: read-only, no DDL, bounded execution and memory.
+      dx_reader/readonly: "2"
+      dx_reader/allow_ddl: "0"
+      dx_reader/max_execution_time: "60"
+      dx_reader/max_threads: "2"
+      dx_reader/max_concurrent_queries_for_user: "16"
+      dx_reader/max_memory_usage: "1500000000"
+      dx_reader/max_memory_usage_for_user: "2000000000"
+
       # Ingest: INSERT allowed, no DELETE/ALTER/DDL.
       # Async insert: CH accumulates rows in RAM and flushes in bulk,
       # giving native-TCP-like throughput from vector's HTTP sink.
@@ -97,7 +122,7 @@ spec:
 
       # dx reads forensic_db and writes nothing; its rows go through the export.
       # Its certificate is the Secret honey/dx-clickhouse-tls.
-      dx_reader/profile: default
+      dx_reader/profile: dx_reader
       dx_reader/ssl_certificates/common_name: dx_reader
       dx_reader/networks/ip: "::/0"
       dx_reader/quota: default
