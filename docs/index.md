@@ -12,6 +12,8 @@ Find runtime threats in Kubernetes. Store only the evidence.
 
 [Install](install.html){: .btn .btn-primary .mr-2 } [Source on GitHub](https://github.com/k8sstormcenter/soc){: .btn }
 
+![SBoB tour: rogue state, shadow against SBoB, fragments, fragment and rule detail, process forest](img/sbob-tour.gif)
+
 ---
 
 {: .warning }
