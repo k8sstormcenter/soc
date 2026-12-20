@@ -1,0 +1,43 @@
+{{- define "soc.bytes" -}}
+{{- $q := toString . -}}
+{{- $n := regexFind "^[0-9.]+" $q | float64 -}}
+{{- $u := regexReplaceAll "^[0-9.]+" $q "" -}}
+{{- $f := dict "" 1.0 "m" 0.001 "k" 1000.0 "K" 1000.0 "M" 1000000.0 "G" 1000000000.0 "T" 1000000000000.0 "Ki" 1024.0 "Mi" 1048576.0 "Gi" 1073741824.0 "Ti" 1099511627776.0 -}}
+{{- mulf $n (get $f $u | default 1.0) -}}
+{{- end -}}
+
+{{- if and .Values.clickhouse.enabled .Release.IsInstall }}
+{{- $nodes := lookup "v1" "Node" "" "" }}
+{{- if and $nodes $nodes.items }}
+{{- $used := dict }}
+{{- range (lookup "v1" "Pod" "" "").items }}
+{{- if and .spec.nodeName (not (has (toString .status.phase) (list "Succeeded" "Failed"))) }}
+{{- $sum := 0.0 }}
+{{- range .spec.containers }}
+{{- $m := dig "resources" "requests" "memory" "" . }}
+{{- if $m }}{{- $sum = addf $sum (include "soc.bytes" $m | float64) }}{{- end }}
+{{- end }}
+{{- $_ := set $used .spec.nodeName (addf (get $used .spec.nodeName | default 0.0) $sum) }}
+{{- end }}
+{{- end }}
+{{- $need := include "soc.bytes" .Values.clickhouse.resources.requests.memory | float64 }}
+{{- if .Values.aedx.enabled }}
+{{- $need = addf $need (include "soc.bytes" .Values.aedx.dxDaemon.resources.requests.memory | float64) (include "soc.bytes" "128Mi" | float64) }}
+{{- end }}
+{{- if .Values.kubescape.enabled }}
+{{- $need = addf $need (include "soc.bytes" (dig "nodeAgent" "resources" "requests" "memory" "180Mi" (index .Values "bob-daemon" | default dict)) | float64) }}
+{{- end }}
+{{- $fits := false }}
+{{- $report := list }}
+{{- range $nodes.items }}
+{{- $blocked := .spec.unschedulable }}
+{{- range (.spec.taints | default list) }}{{- if has .effect (list "NoSchedule" "NoExecute") }}{{- $blocked = true }}{{- end }}{{- end }}
+{{- $free := subf (include "soc.bytes" .status.allocatable.memory | float64) (get $used .metadata.name | default 0.0) }}
+{{- $report = append $report (printf "%s %.0f MiB free%s" .metadata.name (divf $free 1048576.0) (ternary " (not schedulable)" "" (toString $blocked | eq "true"))) }}
+{{- if and (not $blocked) (ge $free $need) }}{{- $fits = true }}{{- end }}
+{{- end }}
+{{- if not $fits }}
+{{- fail (printf "no node has room for ClickHouse: it needs %.0f MiB of memory requests on one node (ClickHouse plus the pods every node runs); %s. Use bigger nodes, or lower clickhouse.resources, aedx.dxDaemon.resources or Pixie's pemMemoryRequest (docs/install-helm.md)" (divf $need 1048576.0) (join ", " $report)) }}
+{{- end }}
+{{- end }}
+{{- end }}
