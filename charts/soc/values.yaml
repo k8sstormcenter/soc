@@ -24,8 +24,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.89-1540acc
-      digest: sha256:4e1372a5b3a0761d2b81899096203195fcaecb4033ccb70a0563d311f2ce22de
+      tag: 0.16.92-b0815c3
+      digest: sha256:ed595512076a1104a67204a347acdda7f31fd7b0b1abb15471e011a9e1e780f3
     pullSecret: adaptive-export-pull
   dxDaemon:
     image:
