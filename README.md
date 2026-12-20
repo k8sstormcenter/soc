@@ -36,16 +36,17 @@ Why its cool, cause it has adaptive features that allow filtering out the noise:
 
 ## Components:
 - pixie (main + out-of-tree): for the 24 hr history of all interesting protocols  
-This allows the reconstruction of the attack paths and the construction of evidence that either corroborates that an attack occured or tells you where an attack failed (e.g the initial breach and pivot might have happened but they failed at the exfiltration)
 
 - pixie cloud: for visualizing the data across all live clusters as well as the forensic database
 
-- kubescape (fork): for a coarse filtering at any given point in time  
+- bob-daemon (kubescape fork): for a coarse filtering at any given point in time  
 This allows anchoring known malicious signals to kick off the investigation
--> you must use a high-contrast [bill of behavior](https://billofbehavior.com) (sbob) to ensure your false negatives are low and you know your blindspots. You can use bobctl to achieve this.
+-> you must use a high-contrast [bill of behavior](https://billofbehavior.com) (sbob) to ensure your false negatives are low and you know your blindspots. You can use bobctl to achieve this. Update here: circuitbreakers are now implemented that will work without SBOBs, but.. yeay, I mean `garbage in garbage out`. The whole point of the behavioral fragments is that they help you match the baseline and you then know you can ignore it. You can even sign off which pieces of the baseline you consider `legit`.
 
-- clickhouse: for saving the data out of band from your cluster
-Sharded by node
+There will be a tutorial at the upcoming [KubeCon Barcelona 2027](https://events.linuxfoundation.org/kubecon-cloudnativecon-europe/program/schedule/?id=1349058), dont miss it, if you want to learn how to use this stack. 
+
+- clickhouse: for saving the data out of band from your cluster. The sample installer installs the DB onto `the same` cluster, thats NOT the production architecture. Grab your favourite platform engineer to transplant the DB into a seperate location (HA and DR highly recommended). 
+
 
 
 
@@ -58,14 +59,12 @@ These charts and kustomize artefacts contain alpha-builds. Do NOT use in product
 
 ## Install
 
-This stack needs a lot (meaning A LOT) of space, it is not performance or memory optimized at this point in time. If you have too many events, it may OOM. The ktls probes, that intercept the k8s-api traffic especially should be turned off unless an external storage-sink is configured (it gets large)
+This stack needs a lot (meaning A LOT) of space, it is not performance or memory optimized (YET, look at the pixie fork, the latest builds are more optimized). But, the read and write happens through the pixie-edge-module. It is not a good idea to starve it.
 
 ### TL;DR 
 
-Needs `kubectl`, `helm` 3.16 or newer, `git` and the kernel-headers for
-the running kernel (pixie) and nodes with at least
-7 GiB memory: Pixie reserves 2 GiB on every node and ClickHouse 2 GiB on one. Make sure that you have enough disk space on
-the machines (~60GB in a small setup, or change the sizes in the values)
+Needs `kubectl`, `helm` 3.16 or newer, `git` and nodes with at least 7 GiB memory: Pixie reserves 2 GiB on every node and ClickHouse 2 GiB on one. You can obviously use less memory for Pixie, that means it will age the data out faster. The default settings are very generous at the moment.
+You can ignore the `needs kernel headers warning` in almost all cases.
 
 ARM64 nodes are untested. The full steps are in [docs/install.md](docs/install.md).
 
@@ -113,10 +112,8 @@ without ClickHouse and Pixie: see "Sensor only" in [docs/install.md](docs/instal
 
 ## Evidence in ClickHouse 
 
-Kubescape fires the alert; the daemon reads the matching Pixie rows of the pod and
-the export writes them to ClickHouse: `sample_alerts`, `conn_stats`, `dns_events`
-and `http_events` in the database `forensic_db`. The ClickHouse users of the stack
-have no password; a login is a client certificate (see docs/install.md).
+You can determine what you do with each alert, that means how to correlate anything in the live-data (using `DX`) and what parts to write (`AE`).
+To calibrate your setup, you can use simulations (e.g. `bobctl --simulate`) or humans or agents , measure what is relevant for you to save in the DB, vs what is sufficient in memory (24hr by default). Look at the documentation to configure both `dx` as well as `ae` to your own needs.
 
 The lines below are from the earlier export, which wrote more tables:
 
