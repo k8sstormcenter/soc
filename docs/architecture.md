@@ -11,13 +11,13 @@ nav_order: 4
 
 ## ClickHouse mTLS
 
-`clickhouse-forensic-soc-db` exposes only `:9440` (native TLS) and `:8443` (HTTPS)—no passwords, no plaintext ports. `tree/clickhouse-lab/ensure-tls.sh` mints a one-shot CA (discarding `ca.key`) and writes the certificate Secrets:
+`clickhouse-forensic-soc-db` exposes only `:9440` (native TLS) and `:8443` (HTTPS)—no passwords, no plaintext ports. The certificate install Job (`charts/soc/files/clickhouse/ensure-tls.sh`) mints a one-shot CA (discarding `ca.key`) and writes the certificate Secrets:
 
 | Secret | Namespace | CN / User | Port | Access |
 |---|---|---|---|---|
 | `forensic-soc-db-tls` | `clickhouse` | Server | `9440`, `8443` | Server TLS cert & CA |
 | `clickhouse-client-tls` | `pl` | `forensic_analyst` | `9440` | `vizier-pem` read-only (`SELECT`, filtered by `PL_NODE_NAME`) |
-| `adaptive-export-clickhouse-tls` | `pl` / `aedx` | `ingest_writer` | `9440` | `adaptive-export` sole writer (`DDL` + `INSERT` on `forensic_db.*`) |
+| `adaptive-export-clickhouse-tls` | `pl` | `ingest_writer` | `9440` | `adaptive-export` sole writer (`DDL` + `INSERT` on `forensic_db.*`) |
 | `dx-clickhouse-tls` | `honey` | `dx_reader` | `8443` | `dx-daemon` read-only (`SELECT` on `forensic_db.*`) |
 
 ![ClickHouse Certificate Authentication (mTLS)](img/clickhouse-mtls.svg)

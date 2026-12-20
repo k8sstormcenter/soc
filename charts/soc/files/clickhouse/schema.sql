@@ -8,7 +8,7 @@
 -- {schema.sql, apply.go}).
 --
 -- Owner split:
---   soc/tree/clickhouse-lab (this file): forensic_db, alerts, kubescape_logs
+--   soc/charts/soc/files/clickhouse (this file): forensic_db, alerts, kubescape_logs
 --   adaptive_export operator (Apply at boot): 12 pixie tables + adaptive_attribution
 --
 -- The operator refuses to start if any pixie table was auto-created by
