@@ -25,7 +25,9 @@ other node, with 2 CPUs each. These are the memory requests of the default value
 | every node | Pixie's PEM 2 GiB (`pemMemoryRequest`), the daemon 1 GiB, the sensor 180 MiB, the export 128 MiB | 3.3 GiB | 0.25 |
 | one node each | ClickHouse 2 GiB, the sensor's keeper 400 MiB, its operator 100 MiB, ClickHouse Keeper 64 MiB | 2.6 GiB | 1.2 |
 
-On smaller nodes ClickHouse stays Pending and the export waits for it.
+The soc install stops with a message when no node has room for ClickHouse. On smaller
+nodes, lower the requests: `pemMemoryRequest` in `charts/pixie/values.yaml`, and
+`clickhouse.resources` and `aedx.dxDaemon.resources` of the soc chart.
 
 You need `kubectl`, `helm` 3 or 4 and the Pixie CLI, and an account on the SOC cloud.
 The keys come from the SOC cloud:
@@ -99,6 +101,8 @@ kubectl label node <node> sbob/user-defined-profile=<binding>
 | `kubescape.enabled` | `true` | the sensor and its rules |
 | `aedx.enabled` | `true` | the export and the daemon. Needs Pixie in `pl` and `pl/pl-adaptive-export-secrets`: the install stops with a message if either is missing. |
 | `aedx.adaptiveExport.pullSecret`, `aedx.dxDaemon.pullSecret` | `adaptive-export-pull`, `dx-pull` | the pull secrets of the two images |
+| `clickhouse.resources` | requests 2Gi / 1 CPU, limits 6Gi / 3 CPU | the ClickHouse pod |
+| `aedx.dxDaemon.resources` | requests 1Gi / 50m, limits 3Gi / 2 CPU | the daemon, on every node |
 | `clickhouse.tls.days`, `clickhouse.tls.renewDays` | `365`, `30` | how long the ClickHouse certificates are valid, and how many days before the end an upgrade makes them anew |
 | `bob-daemon.*` | | the sensor chart's values |
 
