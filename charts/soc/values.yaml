@@ -33,6 +33,9 @@ aedx:
       tag: 0.6.0-active-rc116
       digest: sha256:f11a7d8b0d963f302fe2caf698c0110405336955d618967b5a6a9662aeb34766
     pullSecret: dx-pull
+    resources:
+      requests: {cpu: 50m, memory: 1Gi}
+      limits: {cpu: "2", memory: 3Gi}
 
 clusterDomain: cluster.local
 

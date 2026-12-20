@@ -112,9 +112,7 @@ spec:
           httpGet: {path: /healthz, port: 9099, scheme: HTTPS}
           initialDelaySeconds: 3
           periodSeconds: 10
-        resources:
-          requests: {cpu: 50m, memory: 1Gi}
-          limits: {cpu: "2", memory: 3Gi}
+        resources: {{- toYaml .Values.aedx.dxDaemon.resources | nindent 10 }}
         volumeMounts:
         # Signing half of the direct alert stream keypair (tree/kubescape/ensure-direct-jwt.sh).
         - {name: alert-key, mountPath: /etc/dx/node-agent-direct-jwt, readOnly: true}
