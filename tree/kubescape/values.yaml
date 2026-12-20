@@ -8,8 +8,8 @@ nodeAgent:
     enabled: true
     port: 50405
     jwtPublicKeySecret: node-agent-direct-jwt-pub
-    # The keypair is minted by tree/kubescape/ensure-direct-jwt.sh (skaffold
-    # before-hook), not by the chart's keygen Job.
+    # Off in this file. The soc chart (charts/soc) turns on the sensor chart's
+    # keygen Job, which makes the keypair.
     keygen:
       enabled: false
   config:
@@ -57,10 +57,9 @@ capabilities:
   # rig 6a749a2b via operator regen + full bobctl attack.
   networkEventsStreaming: disable
 alertCRD:
-  # false: soc deploys via skaffold (unordered helm/kubectl apply), so the chart's
-  # own upstream ap.*/nn.* default rules would race and WIN over soc's cp.* rawYaml
-  # rules against the new cp.* node-agent -> "undeclared reference to 'ap'" and zero
-  # detections. soc owns default-rules.yaml + rule-alert-binding.yaml via rawYaml.
+  # false: the chart's own upstream ap.*/nn.* default rules would race and WIN over
+  # soc's cp.* rules against the cp.* node-agent -> "undeclared reference to 'ap'"
+  # and zero detections. soc owns default-rules.yaml + rule-alert-binding.yaml.
   installDefault: false
   scopeClustered: true
 clusterName: bobexample
