@@ -45,6 +45,8 @@ This allows anchoring known malicious signals to kick off the investigation
 
 There will be a tutorial at the upcoming [KubeCon Barcelona 2027](https://events.linuxfoundation.org/kubecon-cloudnativecon-europe/program/schedule/?id=1349058), dont miss it, if you want to learn how to use this stack. 
 
+![SBoB admission topology](docs/img/sbob-admission-topology.png)
+
 - clickhouse: for saving the data out of band from your cluster. The sample installer installs the DB onto `the same` cluster, thats NOT the production architecture. Grab your favourite platform engineer to transplant the DB into a seperate location (HA and DR highly recommended). 
 
 
