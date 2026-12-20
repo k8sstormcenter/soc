@@ -27,6 +27,9 @@ aedx:
       tag: 0.16.92-b0815c3
       digest: sha256:ed595512076a1104a67204a347acdda7f31fd7b0b1abb15471e011a9e1e780f3
     pullSecret: adaptive-export-pull
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {cpu: "1", memory: 1Gi}
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
@@ -100,3 +103,19 @@ bob-daemon:
     env:
       - name: ENABLE_PROFILER
         value: "1"
+
+# Suggest-only SBoB discovery; suggestions are NEVER auto-bound to workloads.
+bobAutoSBoB:
+  enabled: true
+  warmupDuration: 3h
+  schedule: "*/15 * * * *"
+  excludeNamespaces:
+    - kube-system
+    - honey
+    - clickhouse
+    - pl
+    - px-operator
+  includeNamespaces: []
+  image:
+    repository: ""
+    tag: ""

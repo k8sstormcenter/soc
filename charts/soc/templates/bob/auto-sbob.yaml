@@ -1,0 +1,64 @@
+{{- if .Values.bobAutoSBoB.enabled }}
+{{- $bobNs := (index .Values "bob-daemon" "namespace") | default "honey" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bob-auto-sbob
+  namespace: {{ $bobNs }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: bob-auto-sbob-reader
+rules:
+  - apiGroups: ["profiles.sbob"]
+    resources: ["runtimeprofiles"]
+    verbs: ["get", "list", "create", "update", "patch"]
+  - apiGroups: ["spdx.softwarecomposition.kubescape.io"]
+    resources: ["containerprofiles"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods", "namespaces"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: bob-auto-sbob-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: bob-auto-sbob-reader
+subjects:
+  - kind: ServiceAccount
+    name: bob-auto-sbob
+    namespace: {{ $bobNs }}
+{{- if .Values.bobAutoSBoB.image.repository }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bob-auto-sbob
+  namespace: {{ $bobNs }}
+spec:
+  schedule: {{ .Values.bobAutoSBoB.schedule | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: bob-auto-sbob
+          restartPolicy: OnFailure
+          containers:
+            - name: bob-auto-sbob
+              image: {{ .Values.bobAutoSBoB.image.repository }}:{{ .Values.bobAutoSBoB.image.tag | default "latest" }}
+              env:
+                - name: WARMUP_DURATION
+                  value: {{ .Values.bobAutoSBoB.warmupDuration | quote }}
+                - name: EXCLUDE_NAMESPACES
+                  value: {{ join "," .Values.bobAutoSBoB.excludeNamespaces | quote }}
+                - name: INCLUDE_NAMESPACES
+                  value: {{ join "," .Values.bobAutoSBoB.includeNamespaces | quote }}
+              {{- include "soc.podSecurity" . | nindent 14 }}
+{{- end }}
+{{- end }}

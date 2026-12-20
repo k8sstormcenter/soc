@@ -70,9 +70,7 @@ spec:
         image: {{ include "soc.image" .Values.aedx.adaptiveExport.image }}
         ports:
         - {name: control, containerPort: 9100, hostPort: 9100}
-        resources:
-          requests: {cpu: 100m, memory: 128Mi}
-          limits: {cpu: "1", memory: 1Gi}
+        resources: {{- toYaml .Values.aedx.adaptiveExport.resources | nindent 10 }}
         env:
         - name: HOST_IP
           valueFrom: {fieldRef: {fieldPath: status.hostIP}}
