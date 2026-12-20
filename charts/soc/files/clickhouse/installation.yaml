@@ -30,7 +30,7 @@ spec:
       max_concurrent_queries: "32"
       # https port. A login on it is a client certificate: the certificate's CN
       # names the ClickHouse user, and a connection without a certificate signed
-      # by ca.crt ends in the handshake. tree/clickhouse-lab/ensure-tls.sh makes
+      # by ca.crt ends in the handshake. files/clickhouse/ensure-tls.sh makes
       # the Secret these files come from; without it the server starts as before
       # and the port stays closed.
       https_port: "8443"
@@ -79,7 +79,7 @@ spec:
     users:
       # No user defined here has a password. A login is a client certificate on the https
       # port, and the certificate's CN names the user.
-      # tree/clickhouse-lab/ensure-tls.sh makes one certificate for each user
+      # files/clickhouse/ensure-tls.sh makes one certificate for each user
       # listed here with ssl_certificates/common_name.
 
       # Analyst user: SELECT in forensic_db only. Its certificate is the Secret

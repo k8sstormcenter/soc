@@ -42,8 +42,7 @@ altinity-clickhouse-operator:
     create: false
 
 bob-daemon:
-  # certgen owns the storage TLS material in the cluster, as it did when skaffold
-  # installed the chart.
+  # certgen owns the storage TLS material in the cluster.
   certificates:
     strategy: initContainer
   nodeAgent:
