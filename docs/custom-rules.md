@@ -13,13 +13,13 @@ The default install writes alerts to `sample_alerts` and Pixie rows to `http_eve
 
 ## How cert-based writing works
 
-`adaptive-export` (in namespace `aedx`) is the single writer to ClickHouse (`forensic_db`). It authenticates over HTTPS (`:8443`) using the client certificate in Secret `aedx/adaptive-export-clickhouse-tls` (`CN=adaptive_export`), with headers `X-ClickHouse-User: adaptive_export` and `X-ClickHouse-SSL-Certificate-Auth: on`.
+`adaptive-export` (in namespace `pl`) is the single writer to ClickHouse (`forensic_db`). It authenticates over HTTPS (`:8443`) using the client certificate in Secret `pl/adaptive-export-clickhouse-tls` (`CN=adaptive_export`), with headers `X-ClickHouse-User: adaptive_export` and `X-ClickHouse-SSL-Certificate-Auth: on`.
 
-`dx-daemon` posts `JSONEachRow` batches to `http://adaptive-export:8080/rows?table=<table>` with the bearer token from `aedx/aedx-rows-token`. `adaptive-export` writes to **any** valid table name (`^[A-Za-z_][A-Za-z0-9_]*$`) that exists in `forensic_db`.
+`dx-daemon` posts `JSONEachRow` batches to `http://adaptive-export:8080/rows?table=<table>` with the bearer token from `pl/aedx-rows-token`. `adaptive-export` writes to **any** valid table name (`^[A-Za-z_][A-Za-z0-9_]*$`) that exists in `forensic_db`.
 
 ### Create a custom table using the client certificate
 
-Because `adaptive-export` only creates the four default tables at startup, create any custom table in `forensic_db` first. You can run DDL over `:8443` mTLS from a temporary pod or by extracting `aedx/adaptive-export-clickhouse-tls`:
+Because `adaptive-export` only creates the four default tables at startup, create any custom table in `forensic_db` first. You can run DDL over `:8443` mTLS from a temporary pod or by extracting `pl/adaptive-export-clickhouse-tls`:
 
 ```sh
 CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
@@ -40,7 +40,7 @@ ORDER BY (hostname, time_, pod)
 SQL
 ```
 
-Or write directly over HTTPS `:8443` with the client certificate from inside the cluster (e.g. a sidecar or Job mounting `aedx/adaptive-export-clickhouse-tls` at `/etc/ch-client`):
+Or write directly over HTTPS `:8443` with the client certificate from inside the cluster (e.g. a sidecar or Job mounting `pl/adaptive-export-clickhouse-tls` at `/etc/ch-client`):
 
 ```sh
 curl -sS --fail \
@@ -55,7 +55,7 @@ curl -sS --fail \
 
 ## `rules.json` format
 
-`dx-daemon` reads `/etc/dx-rules/rules.json` (mounted from ConfigMap `aedx/dx-rules`) at startup:
+`dx-daemon` reads `/etc/dx-rules/rules.json` (mounted from ConfigMap `pl/dx-rules`) at startup:
 
 | Field | Required | Description |
 |---|---|---|
@@ -120,22 +120,19 @@ Omit `"alerts"` on a PxL rule to run it whenever *any* sensor rule fires (still 
 Quick test on a live cluster:
 
 ```sh
-kubectl -n aedx create configmap dx-rules --from-file=rules.json=./my-rules.json \
+kubectl -n pl create configmap dx-rules --from-file=rules.json=./my-rules.json \
   --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n aedx rollout restart ds/dx-daemon
-kubectl -n aedx logs ds/dx-daemon --tail=20
+kubectl -n pl rollout restart ds/dx-daemon
+kubectl -n pl logs ds/dx-daemon --tail=20
 ```
 
 `dx-daemon` validates `rules.json` at startup (unknown fields, invalid durations, or bad template keys fail fast in the log).
 
-To keep your rules across `skaffold deploy -m soc-alpha`, place `my-rules.json` in `tree/aedx/rules.json` and add a `configMapGenerator` override to `tree/aedx/kustomization.yaml`:
+The next `helm upgrade` puts the chart's rules back. To keep yours, copy `my-rules.json` over `charts/soc/files/aedx/rules.json` and upgrade; the daemon restarts with them:
 
-```yaml
-configMapGenerator:
-- name: dx-rules
-  behavior: replace
-  files:
-  - rules.json
+```sh
+cp my-rules.json charts/soc/files/aedx/rules.json
+helm upgrade soc charts/soc -n honey --timeout 15m
 ```
 
 ## Extending `dx_daemon` and `adaptive_export` in Go
@@ -171,15 +168,11 @@ bazel build //src/vizier/services/dx_daemon:dx_daemon_image //src/vizier/service
 
 ### Deploy your custom image
 
-Package the compiled binary in a minimal `FROM gcr.io/distroless/static-debian12:nonroot` image, push it to your registry, and point `tree/aedx/kustomization.yaml` at your image before running `skaffold deploy -m soc-alpha`:
+Package the compiled binary in a minimal `FROM gcr.io/distroless/static-debian12:nonroot` image, push it to your registry, and point the chart at your image:
 
-```yaml
-images:
-- name: vizier-dx_daemon_image
-  newName: <your-registry>/dx-daemon
-  newTag: custom
-- name: vizier-adaptive_export_server_image
-  newName: <your-registry>/adaptive-export
-  newTag: custom
+```sh
+helm upgrade soc charts/soc -n honey --timeout 15m \
+  --set aedx.dxDaemon.image.repository=<your-registry>/dx-daemon,aedx.dxDaemon.image.tag=custom,aedx.dxDaemon.image.digest= \
+  --set aedx.adaptiveExport.image.repository=<your-registry>/adaptive-export,aedx.adaptiveExport.image.tag=custom,aedx.adaptiveExport.image.digest=
 ```
 
