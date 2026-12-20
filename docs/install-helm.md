@@ -17,6 +17,16 @@ Pixie stays a release of its own for these reasons:
 
 ## Install
 
+The cluster needs one node with 8 GiB of memory, for ClickHouse, and 6 GiB on every
+other node, with 2 CPUs each. These are the memory requests of the default values:
+
+| on | pods | memory | CPU |
+|---|---|---|---|
+| every node | Pixie's PEM 2 GiB (`pemMemoryRequest`), the daemon 1 GiB, the sensor 180 MiB, the export 128 MiB | 3.3 GiB | 0.25 |
+| one node each | ClickHouse 2 GiB, the sensor's keeper 400 MiB, its operator 100 MiB, ClickHouse Keeper 64 MiB | 2.6 GiB | 1.2 |
+
+On smaller nodes ClickHouse stays Pending and the export waits for it.
+
 You need `kubectl`, `helm` 3 and the Pixie CLI, and an account on the SOC cloud.
 The keys come from the SOC cloud:
 
