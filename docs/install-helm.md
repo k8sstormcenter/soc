@@ -25,7 +25,9 @@ other node, with 2 CPUs each. These are the memory requests of the default value
 | every node | Pixie's PEM 2 GiB (`pemMemoryRequest`), the daemon 1 GiB, the sensor 180 MiB, the export 128 MiB | 3.3 GiB | 0.25 |
 | one node each | ClickHouse 2 GiB, the sensor's keeper 400 MiB, its operator 100 MiB, ClickHouse Keeper 64 MiB | 2.6 GiB | 1.2 |
 
-On smaller nodes ClickHouse stays Pending and the export waits for it.
+The soc install stops with a message when no node has room for ClickHouse. On smaller
+nodes, lower the requests: `pemMemoryRequest` in `charts/pixie/values.yaml`, and
+`clickhouse.resources` and `aedx.dxDaemon.resources` of the soc chart.
 
 You need `kubectl`, `helm` 3 or 4 and the Pixie CLI, and an account on the SOC cloud.
 The keys come from the SOC cloud:
@@ -46,32 +48,38 @@ export ENTLEIN_PULL_TOKEN='<first value>'
 export TANZEEE_PULL_TOKEN='<second value>'
 ```
 
-Then, in the same shell, Pixie, the secrets and soc:
+Get the charts:
 
 ```sh
 git clone -b lts https://github.com/k8sstormcenter/soc && cd soc
+```
 
-helm install pixie pixie-operator-chart \
+Then, in the same shell and in that folder, Pixie, the secrets and soc. The block can be
+run again, for example after the size check stopped it and the nodes were made bigger:
+
+```sh
+helm upgrade --install pixie pixie-operator-chart \
   --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.0 \
   -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey="$PIXIE_DEPLOY_KEY"
 kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=15m
 
 kubectl -n pl create secret generic pl-adaptive-export-secrets \
   --from-literal=pixie-api-key="$PIXIE_API_KEY" \
-  --from-literal=clickhouse-dsn=ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db
+  --from-literal=clickhouse-dsn=ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db \
+  --dry-run=client -o yaml | kubectl apply -f -
 
-kubectl create namespace honey
+kubectl create namespace honey --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n honey create secret docker-registry duckling-pull --docker-server=https://index.docker.io/v1/ \
-  --docker-username=entlein --docker-password="$ENTLEIN_PULL_TOKEN"
+  --docker-username=entlein --docker-password="$ENTLEIN_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n honey create secret docker-registry dx-pull --docker-server=https://index.docker.io/v1/ \
-  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN"
+  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n pl create secret docker-registry adaptive-export-pull --docker-server=https://index.docker.io/v1/ \
-  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN"
+  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 
 helm repo add altinity https://helm.altinity.com
 helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
 helm dependency build charts/soc
-helm install soc charts/soc -n honey --timeout 15m
+helm upgrade --install soc charts/soc -n honey --timeout 15m
 kubectl -n pl rollout status ds/adaptive-export --timeout=10m
 kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 kubectl -n honey rollout status ds/dx-daemon --timeout=10m
@@ -99,6 +107,8 @@ kubectl label node <node> sbob/user-defined-profile=<binding>
 | `kubescape.enabled` | `true` | the sensor and its rules |
 | `aedx.enabled` | `true` | the export and the daemon. Needs Pixie in `pl` and `pl/pl-adaptive-export-secrets`: the install stops with a message if either is missing. |
 | `aedx.adaptiveExport.pullSecret`, `aedx.dxDaemon.pullSecret` | `adaptive-export-pull`, `dx-pull` | the pull secrets of the two images |
+| `clickhouse.resources` | requests 2Gi / 1 CPU, limits 6Gi / 3 CPU | the ClickHouse pod |
+| `aedx.dxDaemon.resources` | requests 1Gi / 50m, limits 3Gi / 2 CPU | the daemon, on every node |
 | `clickhouse.tls.days`, `clickhouse.tls.renewDays` | `365`, `30` | how long the ClickHouse certificates are valid, and how many days before the end an upgrade makes them anew |
 | `bob-daemon.*` | | the sensor chart's values |
 
