@@ -17,7 +17,7 @@ Alpha software. Install it on a test cluster. The stack needs a lot of memory an
 - A Kubernetes cluster. The stack is tested on k3s.
 - x86-64 (amd64) nodes. ARM64 nodes are untested.
 - At least 7 GiB of memory per node. Pixie reserves 2 GiB on every node, and ClickHouse 2 GiB on one node.
-- About 60 GB of disk in a small setup. To use less, lower the volume sizes in `charts/soc/values.yaml`.
+- About 60 GB of disk in a small setup. To use less, lower the ClickHouse volume size in `charts/soc/files/clickhouse/installation.yaml`.
 - The kernel headers for the running kernel on every node (Pixie needs them).
 - On your workstation: `kubectl`, `helm` 3.16 or newer, and `git`. An older `helm` (3.11 for one) renders the charts for a Kubernetes version they do not accept and stops.
 - Outbound HTTPS (port 443) from the cluster to the Pixie cloud and to the container registries.

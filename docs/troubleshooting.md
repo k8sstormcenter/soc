@@ -53,7 +53,7 @@ The nodes have too little memory. Pixie reserves 2 GiB on every node and ClickHo
 
 ## The disk fills up
 
-A small setup needs about 60 GB. Lower the volume sizes in `charts/soc/values.yaml`, or add disk.
+A small setup needs about 60 GB. Lower the ClickHouse volume size in `charts/soc/files/clickhouse/installation.yaml`, or add disk.
 
 ## Still stuck
 
