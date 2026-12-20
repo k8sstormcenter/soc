@@ -1,6 +1,8 @@
 
 # Kubernetes StormCenter: Find runtime threats -- store only the evidence
 
+![SBoB tour: rogue state, shadow against SBoB, fragments, fragment and rule detail, process forest](docs/img/sbob-tour.gif)
+
 **Documentation: https://k8sstormcenter.github.io/soc/**
 
 **TLS scanner for PQC readiness: https://scan.fusioncore.ai** 
