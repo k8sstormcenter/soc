@@ -9,26 +9,26 @@ nav_order: 8
 1. TOC
 {:toc}
 
-## `ERROR: Pixie is not installed in namespace pl`
+## `Pixie is not installed in namespace pl`
 
-The stack needs Pixie first. Do [step 1 of the install](install.html#1-install-pixie), then run `skaffold deploy -m soc-alpha` again.
+The soc install stops with this message when Pixie is missing. The stack needs Pixie first. Do [step 1 of the install](install.html#1-install-pixie), then run the soc install again.
 
-## `ERROR: the export is not ready`
+## The export does not become ready
 
-The export answers as ready only after its ClickHouse login worked and its tables exist. Read its log:
+`kubectl -n pl rollout status deploy/adaptive-export` times out. The export answers as ready only after its ClickHouse login worked and its tables exist. Read its log:
 
 ```sh
-kubectl -n aedx logs deploy/adaptive-export --tail=50
+kubectl -n pl logs deploy/adaptive-export --tail=50
 ```
 
 If the log shows a failed login or a certificate error, look at the certificates in the next entry.
 
 ## A ClickHouse login fails with a certificate error
 
-The certificates are valid for a year and a deploy inside the last 30 days makes a new set. If no deploy ran in that time, they have ended. Make a new set; ClickHouse and the export restart with it:
+The certificates are valid for a year and an upgrade inside the last 30 days makes a new set. If no upgrade ran in that time, they have ended. Make a new set with an upgrade; ClickHouse and the export restart with it:
 
 ```sh
-sh tree/clickhouse-lab/ensure-tls.sh
+helm upgrade soc charts/soc -n honey --timeout 15m
 ```
 
 The same command repairs a deleted certificate Secret. See [Certificate logins](install.html#certificate-logins).
@@ -40,12 +40,12 @@ On a quiet cluster this is expected. The daemon only collects when an alert fire
 If `sample_alerts` stays empty after an alert, read the daemon's log:
 
 ```sh
-kubectl -n aedx logs ds/dx-daemon --tail=50
+kubectl -n pl logs ds/dx-daemon --tail=50
 ```
 
 ## Pixie runs but shows no data on a new kernel
 
-On kernels 6.10 and newer, deploy Pixie with the loop-limit patch from [step 1](install.html#1-install-pixie).
+On kernels 6.10 and newer, install Pixie with the loop-limit patch from [step 1](install.html#1-install-pixie).
 
 ## Pods are `Pending` or restart with `OOMKilled`
 
@@ -53,7 +53,7 @@ The nodes have too little memory. Pixie reserves 2 GiB on every node and ClickHo
 
 ## The disk fills up
 
-A small setup needs about 60 GB. Lower the volume sizes in the values files under `tree/`, or add disk.
+A small setup needs about 60 GB. Lower the volume sizes in `charts/soc/values.yaml`, or add disk.
 
 ## Still stuck
 
