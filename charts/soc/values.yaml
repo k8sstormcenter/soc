@@ -1,5 +1,13 @@
 clickhouse:
   enabled: true
+  # Single-replica installs (shardsCount: 1, replicasCount: 1) use plain
+  # MergeTree tables and do not need ClickHouse Keeper. Set true for
+  # multi-replica / ReplicatedMergeTree deployments.
+  keeper:
+    enabled: false
+  # Block helm install/upgrade on check-rendered.sh verifying the rendered
+  # StatefulSet(s). When false, the check still runs via `helm test`.
+  verifyRendered: false
   resources:
     requests:
       memory: 2Gi

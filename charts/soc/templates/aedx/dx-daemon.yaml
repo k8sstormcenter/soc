@@ -113,8 +113,8 @@ spec:
         - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8443/forensic_db"}
         readinessProbe:
           httpGet: {path: /healthz, port: 9099, scheme: HTTPS}
-          initialDelaySeconds: 3
-          periodSeconds: 10
+          initialDelaySeconds: 1
+          periodSeconds: 2
         resources: {{- toYaml .Values.aedx.dxDaemon.resources | nindent 10 }}
         volumeMounts:
         # Signing half of the direct alert stream keypair (tree/kubescape/ensure-direct-jwt.sh).

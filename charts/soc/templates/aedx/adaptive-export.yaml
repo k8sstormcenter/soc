@@ -61,7 +61,7 @@ spec:
       initContainers:
       - name: wait-for-clickhouse
         image: {{ include "soc.hookImage" . }}
-        command: [bash, -c, 'until timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/8443" 2>/dev/null; do sleep 3; done']
+        command: [bash, -c, 'until timeout 1 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/8443" 2>/dev/null; do sleep 0.5; done']
         resources:
           requests: {cpu: 10m, memory: 16Mi}
           limits: {cpu: 100m, memory: 64Mi}

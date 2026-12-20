@@ -6,7 +6,8 @@ metadata:
   name: {{ .Release.Name }}-setup
   namespace: {{ .Release.Namespace }}
   annotations:
-    {{- include "soc.hookAnnotations" . | nindent 4 }}
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
     helm.sh/hook-weight: "-30"
 ---
 apiVersion: v1
@@ -15,7 +16,8 @@ metadata:
   name: {{ .Release.Name }}-setup
   namespace: {{ .Release.Namespace }}
   annotations:
-    {{- include "soc.hookAnnotations" . | nindent 4 }}
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
     helm.sh/hook-weight: "-30"
 data:
   {{- range $f, $_ := .Files.Glob "files/*/*" }}
@@ -26,9 +28,10 @@ data:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ .Release.Name }}-setup-namespaces
+  name: {{ .Release.Name }}-setup
   annotations:
-    {{- include "soc.hookAnnotations" . | nindent 4 }}
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
     helm.sh/hook-weight: "-30"
 rules:
   - apiGroups: [""]
@@ -38,13 +41,30 @@ rules:
     resources: [namespaces]
     resourceNames: {{ splitList " " $nsList | toJson }}
     verbs: [get, patch]
+  {{- if or .Values.clickhouse.enabled .Values.aedx.enabled }}
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, create, patch]
+  {{- end }}
+  {{- if .Values.clickhouse.enabled }}
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [delete]
+  {{- end }}
+  {{- if .Values.aedx.enabled }}
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [pl-cloud-config]
+    verbs: [get]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ .Release.Name }}-setup-namespaces
+  name: {{ .Release.Name }}-setup
   annotations:
-    {{- include "soc.hookAnnotations" . | nindent 4 }}
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
     helm.sh/hook-weight: "-30"
 subjects:
   - kind: ServiceAccount
@@ -53,12 +73,12 @@ subjects:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ .Release.Name }}-setup-namespaces
+  name: {{ .Release.Name }}-setup
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ .Release.Name }}-namespaces
+  name: {{ .Release.Name }}-setup
   namespace: {{ .Release.Namespace }}
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
@@ -72,7 +92,7 @@ spec:
       serviceAccountName: {{ .Release.Name }}-setup
       restartPolicy: Never
       containers:
-        - name: namespaces
+        - name: setup
           image: {{ include "soc.hookImage" . }}
           command:
             - sh
@@ -83,14 +103,33 @@ spec:
                 kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
                 echo "namespace $ns present"
               done
+              {{- if .Values.clickhouse.enabled }}
+              sh /scripts/ensure-tls.sh
+              {{- end }}
+              {{- if .Values.aedx.enabled }}
+              sh /scripts/copy-pixie-auth.sh
+              {{- end }}
           env:
             - name: HOME
               value: /tmp
+            {{- if .Values.clickhouse.enabled }}
+            - name: CH_TLS_DAYS
+              value: {{ .Values.clickhouse.tls.days | quote }}
+            - name: CH_TLS_RENEW_DAYS
+              value: {{ .Values.clickhouse.tls.renewDays | quote }}
+            - name: CLUSTER_DOMAIN
+              value: {{ .Values.clusterDomain | quote }}
+            {{- end }}
           {{- include "soc.podSecurity" . | nindent 10 }}
           volumeMounts:
+            - name: scripts
+              mountPath: /scripts
             - name: tmp
               mountPath: /tmp
       volumes:
+        - name: scripts
+          configMap:
+            name: {{ .Release.Name }}-setup
         - name: tmp
           emptyDir: {}
 {{- end }}
