@@ -27,7 +27,7 @@ other node, with 2 CPUs each. These are the memory requests of the default value
 
 On smaller nodes ClickHouse stays Pending and the export waits for it.
 
-You need `kubectl`, `helm` 3 and the Pixie CLI, and an account on the SOC cloud.
+You need `kubectl`, `helm` 3 or 4 and the Pixie CLI, and an account on the SOC cloud.
 The keys come from the SOC cloud:
 
 ```sh
