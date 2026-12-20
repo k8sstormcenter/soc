@@ -13,7 +13,7 @@ url: https://k8sstormcenter.github.io
 baseurl: /soc
 favicon_ico: "/favicon.ico"
 
-color_scheme: dark
+color_scheme: light
 search_enabled: true
 heading_anchors: true
 back_to_top: true
