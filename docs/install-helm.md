@@ -75,6 +75,7 @@ helm install soc charts/soc -n honey --timeout 15m
 kubectl -n pl rollout status ds/adaptive-export --timeout=10m
 kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 kubectl -n honey rollout status ds/dx-daemon --timeout=10m
+kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
 ```
 
 On kernels 6.10 and later, uncomment the `patches` entry in `charts/pixie/values.yaml`
