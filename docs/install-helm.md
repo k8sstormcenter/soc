@@ -58,6 +58,8 @@ kubectl -n honey create secret docker-registry dx-pull --docker-server=https://i
 kubectl -n pl create secret docker-registry adaptive-export-pull --docker-server=https://index.docker.io/v1/ \
   --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN"
 
+helm repo add altinity https://helm.altinity.com
+helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
 helm dependency build charts/soc
 helm install soc charts/soc -n honey --timeout 15m
 kubectl -n pl rollout status ds/adaptive-export --timeout=10m
