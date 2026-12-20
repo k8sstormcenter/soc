@@ -31,6 +31,26 @@ With `shadow_id` empty, **Shadows** lists all traces (time, pod, container, stat
 
 ![Shadow Trace profile reconciliation, Kubernetes API requests, and WebSocket sessions](img/cockpit-shadow-trace-reconciliation.webp)
 
+## Shadow against SBoB (`dx/shadow_sbob`)
+
+For a workload or container (`workload`, `container`), the view sets what the sensor observed against what a bound SBoB covers:
+- totals: observed shadow items, items covered by a bound SBoB, the residual that no SBoB covers, and alert events in the window;
+- coverage per surface (execs, opens, syscalls, capabilities, ingress, egress), bound SBoB vs. residual;
+- alert events per surface and rule;
+- a map from shadow items to the fragments and alerts that cover them;
+- the fragments and bound SBoBs, with kind, container, signer, and their exec, open, network, and syscall counts.
+
+![dx/shadow_sbob view](img/cockpit-shadow-sbob.webp)
+
+## Fragments (`dx/shadow_fragments`)
+
+The fragments the profiles are built from, on the host and in containers:
+- totals: host fragments (kernel, runtime, custom, packages), container fragments that are not learned, bound SBoB profiles, and signed profiles and fragments;
+- host fragments and container fragments by class and surface (execs, opens, syscalls, capabilities, ingress, egress);
+- a summary per scope and class: profiles, signed, and the item count per surface.
+
+![dx/shadow_fragments view](img/cockpit-shadow-fragments.webp)
+
 ## Kubernetes API, WebSocket execs, and TLS
 
 - **`dx/kube_api`** — API server (`6443`) and kubelet (`10250`) requests grouped by client and per request (path, status, latency, TLS flag, audit ID, headers/body). Filter with `path_filter` and `client_filter`.
