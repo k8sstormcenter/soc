@@ -51,3 +51,5 @@ The page [Governing agent-written code](adr-harness.html) shows the same stack u
 ## Thanks
 
 This stack builds on the work of the upstream maintainers of its components. Our changes go upstream wherever the maintainers accept them.
+
+![SBoB admission topology](img/sbob-admission-topology.png)
