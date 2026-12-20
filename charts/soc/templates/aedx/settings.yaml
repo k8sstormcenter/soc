@@ -31,7 +31,7 @@ data:
 {{- $online := lookup "v1" "Namespace" "" "kube-system" }}
 {{- $pl := lookup "v1" "Secret" "pl" "pl-cluster-secrets" }}
 {{- if and $online (not $pl) }}
-{{- fail "Pixie is not installed in namespace pl: install it first (docs/install-helm.md), or set aedx.enabled=false" }}
+{{- fail "Pixie is not installed in namespace pl: install it first (docs/install.md), or set aedx.enabled=false" }}
 {{- end }}
 apiVersion: v1
 kind: ConfigMap
