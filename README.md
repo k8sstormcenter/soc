@@ -60,50 +60,47 @@ This stack needs a lot (meaning A LOT) of space, it is not performance or memory
 
 ### TL;DR 
 
-Needs `kubectl`, `helm`, `skaffold` v2, `openssl`, `git` and the kernel-headers for
+Needs `kubectl`, `helm` 3.16 or newer, `git` and the kernel-headers for
 the running kernel (pixie) and nodes with at least
 7 GiB memory: Pixie reserves 2 GiB on every node and ClickHouse 2 GiB on one. Make sure that you have enough disk space on
 the machines (~60GB in a small setup, or change the sizes in the values)
 
-ARM64 nodes are untested.
+ARM64 nodes are untested. The full steps are in [docs/install.md](docs/install.md).
 
-1. Pixie, with your own account (sign up in the browser on first login):
-
-#### For kernels < 6.10
+1. Pixie, with your own account (sign up in the browser on first login). On kernels 6.10 and later, first uncomment the `patches` entry in `charts/pixie/values.yaml`.
 
 ```sh
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.20-aedx5 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+export PIXIE_DEPLOY_KEY=$(px deploy-key create -s)
+git clone https://github.com/k8sstormcenter/soc && cd soc
+helm upgrade --install pixie pixie-operator-chart \
+  --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.0 \
+  -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey="$PIXIE_DEPLOY_KEY"
+kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=15m
 ```
 
-##### For newer kernels 
-```sh
-bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
-export PX_CLOUD_ADDR=soc.k8sstormcenter.com
-px auth login --manual
-px deploy --vizier_version 0.14.20-aedx5 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
-  --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
-```
 2. Everything else (ClickHouse, Kubescape, the export and the daemon of the same Vizier release):
 
 ```sh
-git clone https://github.com/k8sstormcenter/soc && cd soc
-skaffold deploy -m soc-alpha
+helm repo add altinity https://helm.altinity.com
+helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
+helm dependency build charts/soc
+helm upgrade --install soc charts/soc -n honey --create-namespace --timeout 15m
 ```
 
 3. Check:
 
 ```sh
-kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n aedx; kubectl get pods -n clickhouse
-kubectl -n aedx logs ds/dx-daemon --tail=20
+kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n clickhouse
+kubectl -n pl logs ds/dx-daemon --tail=20
 CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
 kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM forensic_db.sample_alerts"
 ```
 
-Running `skaffold deploy -m soc-alpha` again changes nothing. Kubescape alone,
-without ClickHouse and Pixie: `skaffold deploy -m soc-kubescape -p standalone`.
+Running `helm upgrade --install` again changes nothing. Kubescape alone,
+without ClickHouse and Pixie: see "Sensor only" in [docs/install.md](docs/install.md).
 
 
 <img width="1902" height="1139" alt="Screenshot 2026-08-22 at 22 10 12" src="https://github.com/user-attachments/assets/9f796aef-c12f-4bba-b10d-65e3ed46093b" />
