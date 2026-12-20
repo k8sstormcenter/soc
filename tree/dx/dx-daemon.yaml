@@ -10,6 +10,9 @@ rules:
 - apiGroups: ["profiles.sbob"]
   resources: ["runtimeprofiles", "rogueartifacts"]
   verbs: ["get", "list"]
+- apiGroups: ["rules.sbob"]
+  resources: ["rules"]
+  verbs: ["get", "list", "watch"]
 - apiGroups: [""]
   resources: ["nodes", "pods", "services"]
   verbs: ["get", "list"]
@@ -81,7 +84,7 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-active-rc118@sha256:d1f09bdd1c675ed58b48f1b883e9550b20994d84082354764b88b50d7fffc847
+        image: docker.io/tanzeee/dx-daemon:0.6.0-active-rc119@sha256:5835119cd74b905dc2b99d0181261c96722adff13fabba555dbd8d0b7bdec183
         imagePullPolicy: IfNotPresent
         ports:
         - {name: findings, containerPort: 9099, hostPort: 9099}
