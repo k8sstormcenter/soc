@@ -1,6 +1,8 @@
 
 # Kubernetes StormCenter: Find runtime threats -- store only the evidence
 
+![SBoB tour: rogue state, shadow against SBoB, fragments, fragment and rule detail, process forest](docs/img/sbob-tour.gif)
+
 
 <img width="5026" height="2000" alt="SOCOverview" src="https://github.com/user-attachments/assets/424956cc-b4ba-404f-bb63-c464b9e74730" />
 
