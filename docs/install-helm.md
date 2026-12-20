@@ -48,32 +48,38 @@ export ENTLEIN_PULL_TOKEN='<first value>'
 export TANZEEE_PULL_TOKEN='<second value>'
 ```
 
-Then, in the same shell, Pixie, the secrets and soc:
+Get the charts:
 
 ```sh
 git clone -b lts https://github.com/k8sstormcenter/soc && cd soc
+```
 
-helm install pixie pixie-operator-chart \
+Then, in the same shell and in that folder, Pixie, the secrets and soc. The block can be
+run again, for example after the size check stopped it and the nodes were made bigger:
+
+```sh
+helm upgrade --install pixie pixie-operator-chart \
   --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.0 \
   -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey="$PIXIE_DEPLOY_KEY"
 kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=15m
 
 kubectl -n pl create secret generic pl-adaptive-export-secrets \
   --from-literal=pixie-api-key="$PIXIE_API_KEY" \
-  --from-literal=clickhouse-dsn=ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db
+  --from-literal=clickhouse-dsn=ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db \
+  --dry-run=client -o yaml | kubectl apply -f -
 
-kubectl create namespace honey
+kubectl create namespace honey --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n honey create secret docker-registry duckling-pull --docker-server=https://index.docker.io/v1/ \
-  --docker-username=entlein --docker-password="$ENTLEIN_PULL_TOKEN"
+  --docker-username=entlein --docker-password="$ENTLEIN_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n honey create secret docker-registry dx-pull --docker-server=https://index.docker.io/v1/ \
-  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN"
+  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n pl create secret docker-registry adaptive-export-pull --docker-server=https://index.docker.io/v1/ \
-  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN"
+  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 
 helm repo add altinity https://helm.altinity.com
 helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
 helm dependency build charts/soc
-helm install soc charts/soc -n honey --timeout 15m
+helm upgrade --install soc charts/soc -n honey --timeout 15m
 kubectl -n pl rollout status ds/adaptive-export --timeout=10m
 kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 kubectl -n honey rollout status ds/dx-daemon --timeout=10m
