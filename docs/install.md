@@ -17,64 +17,71 @@ Alpha software. Install it on a test cluster. The stack needs a lot of memory an
 - A Kubernetes cluster. The stack is tested on k3s.
 - x86-64 (amd64) nodes. ARM64 nodes are untested.
 - At least 7 GiB of memory per node. Pixie reserves 2 GiB on every node, and ClickHouse 2 GiB on one node.
-- About 60 GB of disk in a small setup. To use less, lower the volume sizes in the values files under `tree/`.
+- About 60 GB of disk in a small setup. To use less, lower the volume sizes in `charts/soc/values.yaml`.
 - The kernel headers for the running kernel on every node (Pixie needs them).
-- On your workstation: `kubectl`, `helm` 3.16 or newer, `skaffold` v2, `openssl` and `git`. An older `helm` (3.11 for one) renders the charts for a Kubernetes version they do not accept and stops.
+- On your workstation: `kubectl`, `helm` 3.16 or newer, and `git`. An older `helm` (3.11 for one) renders the charts for a Kubernetes version they do not accept and stops.
 - Outbound HTTPS (port 443) from the cluster to the Pixie cloud and to the container registries.
 
 ## 1. Install Pixie
 
-Pixie registers with a Pixie cloud. The commands below use the public SOC cloud at `soc.k8sstormcenter.com`, where you create your own account on first login. To use your own Pixie cloud, set `PX_CLOUD_ADDR` to its address instead.
+Pixie registers with a Pixie cloud. The commands below use the public SOC cloud at `soc.k8sstormcenter.com`, where you create your own account on first login.
 
-Install the Pixie CLI and log in:
+Install the Pixie CLI, log in and make a deploy key:
 
 ```sh
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
+export PIXIE_DEPLOY_KEY=$(px deploy-key create -s)
 ```
 
-Deploy Pixie. The command depends on the kernel version of your nodes (`uname -r`).
-
-**Kernel older than 6.10:**
-
-```sh
-px deploy --vizier_version 0.14.20-aedx5 --pem_memory_request 2Gi --pem_memory_limit 4Gi
-```
-
-**Kernel 6.10 or newer.** The patch lowers a Pixie eBPF loop limit so that newer kernels load its programs:
-
-```sh
-px deploy --vizier_version 0.14.20-aedx5 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
-  --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
-```
-
-The version is the Vizier release that also publishes the export and the daemon of the next step, so Pixie and the two are one release.
-
-## 2. Install the stack
+Get the charts, then install Pixie with the Pixie fork's operator chart. The operator runs without OLM.
 
 ```sh
 git clone https://github.com/k8sstormcenter/soc && cd soc
-skaffold deploy -m soc-alpha
+helm upgrade --install pixie pixie-operator-chart \
+  --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.0 \
+  -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey="$PIXIE_DEPLOY_KEY"
+kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=15m
 ```
 
-This installs, in this order:
+`charts/pixie/values.yaml` sets the Vizier version, `0.14.20-aedx5`, the release that also publishes the export and the daemon of the next step, so Pixie and the two are one release. It also sets the cloud address and the PEM memory, 2 GiB requested and 4 GiB at most. To use your own Pixie cloud, add `--set cloudAddr=<its address>:443`.
 
-| Step | Component | Namespace |
-|---|---|---|
-| 1 | ClickHouse operator and the database `forensic-soc-db`, with its TLS ports and the certificates for them | `clickhouse` |
-| 2 | Runtime sensor operator (k8sstormcenter build of the chart) with the SOC rule set and rule binding | `honey` |
-| 3 | The export (one Deployment) and the daemon (one per node) of the Vizier release | `aedx` |
+On kernels 6.10 or newer (`uname -r`), uncomment the `patches` entry in `charts/pixie/values.yaml` before the install. It lowers a Pixie eBPF loop limit so that newer kernels load its programs.
 
-The deploy stops with an error if Pixie is not installed in `pl`.
+## 2. Install the stack
 
-Running `skaffold deploy -m soc-alpha` again changes nothing.
+In the same folder:
+
+```sh
+helm repo add altinity https://helm.altinity.com
+helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
+helm dependency build charts/soc
+helm upgrade --install soc charts/soc -n honey --create-namespace --timeout 15m
+kubectl -n pl rollout status deploy/adaptive-export --timeout=10m
+kubectl -n pl rollout status ds/dx-daemon --timeout=10m
+kubectl -n honey rollout status ds/bob-daemon --timeout=10m
+```
+
+This installs:
+
+| Component | Namespace |
+|---|---|
+| ClickHouse operator and the database `forensic-soc-db`, with its TLS ports and the certificates for them | `clickhouse` |
+| Runtime sensor (k8sstormcenter build of the chart) with the SOC rule set and rule binding | `honey` |
+| The export (one Deployment) and the daemon (one per node) of the Vizier release | `pl` |
+
+The install stops with a message if Pixie is not installed in `pl`.
+
+Do not pass `--wait` to the first install. The export needs the schema, and the schema Job runs after the install, which `--wait` holds back until the export is ready. The install returns once the schema is loaded; the export restarts until then. Later upgrades can use `--wait`.
+
+Running `helm upgrade --install` again changes nothing.
 
 ## 3. Check
 
 ```sh
-kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n aedx; kubectl get pods -n clickhouse
-kubectl -n aedx logs ds/dx-daemon --tail=20
+kubectl get pods -n pl; kubectl get pods -n honey; kubectl get pods -n clickhouse
+kubectl -n pl logs ds/dx-daemon --tail=20
 CH=$(kubectl -n clickhouse get pod -l clickhouse.altinity.com/chi=forensic-soc-db -o name | head -1)
 kubectl -n clickhouse exec "$CH" -- clickhouse-client -q "SELECT count() FROM forensic_db.sample_alerts"
 ```
@@ -83,34 +90,59 @@ All pods should be `Running`. The count grows once the sensor raises alerts.
 
 The tables stay empty until the first alert fires. That is expected: the daemon only collects for alerts. See [How it works](how-it-works.html).
 
+## Settings
+
+| Value | Default | |
+|---|---|---|
+| `clickhouse.enabled` | `true` | ClickHouse, its certificates and the schema |
+| `kubescape.enabled` | `true` | the sensor and its rules |
+| `aedx.enabled` | `true` | the export and the daemon. Needs Pixie in `pl`. |
+| `clickhouse.tls.days`, `clickhouse.tls.renewDays` | `365`, `30` | how long the ClickHouse certificates are valid, and how many days before the end an upgrade makes them anew |
+| `clusterDomain` | `cluster.local` | the cluster's DNS domain, for the server certificate's names |
+| `bob-daemon.*` | | the sensor chart's values |
+
 ## Sensor only
 
 To run detection without ClickHouse and Pixie:
 
 ```sh
-skaffold deploy -m soc-kubescape -p standalone
+helm upgrade --install soc charts/soc -n honey --create-namespace \
+  --set clickhouse.enabled=false,aedx.enabled=false \
+  --set bob-daemon.nodeAgent.directAlerts.consumerNamespace= \
+  -f charts/soc/values-standalone.yaml
 ```
 
-The node-agent then sends alerts to an Alertmanager at `alertmanager.honey.svc.cluster.local:9093` (set in `tree/kubescape/values-standalone.yaml`). The stack does not install Alertmanager; run your own there or change the address.
+The node-agent then sends alerts to an Alertmanager at `alertmanager.honey.svc.cluster.local:9093` (set in `charts/soc/values-standalone.yaml`). The stack does not install Alertmanager; run your own there or change the address.
+
+## What the install Jobs do
+
+Each Job uses its own service account and roles, which are deleted when the Jobs succeed.
+
+| Job | When | What |
+|---|---|---|
+| ClickHouse operator login | before the install | makes a random password for the ClickHouse operator's account |
+| ClickHouse certificates | before the install and every upgrade | makes the certificates, and makes them anew within `renewDays` of their end |
+| sensor keygen | before the install | the sensor chart's own Job; it makes the key pair of the alert stream, and the private key goes to `pl` |
+| schema and image check | after the install and every upgrade | loads the schema and checks that ClickHouse runs the images it was given |
 
 ## Certificate logins
 
 The ClickHouse users this stack defines have no password. A client logs in with a client certificate on one of ClickHouse's two TLS ports, 8443 for https and 9440 for the native protocol, and ClickHouse takes the user from the certificate's CN.
 
-`tree/clickhouse-lab/ensure-tls.sh` makes the certificates on every deploy that needs them:
+The certificate Job (`charts/soc/files/clickhouse/ensure-tls.sh`) makes them on every install and upgrade that needs them:
 
 | Secret | Holds | Used by |
 |---|---|---|
 | `clickhouse/forensic-soc-db-tls` | server certificate, its key, the authority's certificate | ClickHouse, both TLS ports |
-| `aedx/adaptive-export-clickhouse-tls` | client certificate with CN `adaptive_export`, its key, the authority's certificate | the export; it may make its tables in the `default` database and insert into them |
+| `pl/adaptive-export-clickhouse-tls` | client certificate with CN `adaptive_export`, its key, the authority's certificate | the export; it may make its tables in the `default` database and insert into them |
 | `pl/clickhouse-client-tls` | client certificate with CN `forensic_analyst`, its key, the authority's certificate | the Pixie views, through the Vizier pods that mount it, and you, to read; the user is read-only |
 
-One authority signs all certificates and its key is deleted after signing. A further login therefore needs a new set: when one of the Secrets is missing, or the server's certificate ends within the renewal window, the script makes all of them anew and restarts ClickHouse and the export. A deploy with every Secret in place and inside its validity changes nothing.
+One authority signs all certificates and its key is deleted after signing. A further login therefore needs a new set: when one of the Secrets is missing, or the server's certificate ends within the renewal window, the script makes all of them anew and restarts ClickHouse and the export. An upgrade with every Secret in place and inside its validity changes nothing.
 
-If no deploy runs inside the renewal window, the certificates end and the logins fail. Run the script, or the deploy, to make a new set:
+If no upgrade runs inside the renewal window, the certificates end and the logins fail. Run an upgrade to make a new set:
 
 ```sh
-sh tree/clickhouse-lab/ensure-tls.sh
+helm upgrade soc charts/soc -n honey --timeout 15m
 kubectl -n clickhouse get secret forensic-soc-db-tls -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -noout -enddate
 ```
 
@@ -137,7 +169,7 @@ The views that read ClickHouse take a `clickhouse_dsn` argument. Its default is 
 
 ### Settings
 
-In `tree/clickhouse-lab/installation.yaml`:
+In `charts/soc/files/clickhouse/installation.yaml`:
 
 | Setting | Value | Meaning |
 |---|---|---|
@@ -151,32 +183,32 @@ In `tree/clickhouse-lab/installation.yaml`:
 | `export_service/max_execution_time` | `30` | Seconds. The export gives up on a request after the same time. |
 | `export_service/max_memory_usage` | `1000000000` | Bytes per query. |
 
-The export's endpoint, user and database are read from these lines at deploy; they are not set a second time.
+The export's endpoint, user and database are read from these lines when the chart is rendered; they are not set a second time.
 
-In the environment of the deploy:
+In the chart's values:
 
-| Variable | Default | Range | Meaning |
+| Value | Default | Range | Meaning |
 |---|---|---|---|
-| `CH_TLS_DAYS` | `365` | 2 to 397 | Validity of the certificates in days. |
-| `CH_TLS_RENEW_DAYS` | `30` | 1 to `CH_TLS_DAYS` - 1 | A deploy this many days before the end makes a new set. |
-| `CLUSTER_DOMAIN` | `cluster.local` | | The cluster's DNS domain, for the server certificate's names. |
+| `clickhouse.tls.days` | `365` | 2 to 397 | Validity of the certificates in days. |
+| `clickhouse.tls.renewDays` | `30` | 1 to `clickhouse.tls.days` - 1 | An upgrade this many days before the end makes a new set. |
+| `clusterDomain` | `cluster.local` | | The cluster's DNS domain, for the server certificate's names. |
 
-A value outside its range stops the deploy with an error.
+A value outside its range stops the certificate Job with an error.
 
 Two accounts are not in that file and are not certificate users. The ClickHouse operator defines both:
 
 | Account | Login | Reach |
 |---|---|---|
-| `default` | no password | from inside the ClickHouse pod and the installation's own pods. The deploy uses it through `kubectl exec` to load the schema. |
-| `clickhouse_operator` | a random password, made at the first deploy by `tree/clickhouse-lab/ensure-operator-login.sh` | from the operator's pod address only, on ClickHouse's plain http port. The operator has no setting for a client certificate. |
+| `default` | no password | from inside the ClickHouse pod and the installation's own pods. The schema Job uses it through `kubectl exec` to load the schema. |
+| `clickhouse_operator` | a random password, made at the first install by the operator login Job (`charts/soc/files/clickhouse/ensure-operator-login.sh`) | from the operator's pod address only, on ClickHouse's plain http port. The operator has no setting for a client certificate. |
 
 A `kubectl port-forward` into the ClickHouse pod arrives from inside it too, and there the server accepts the name `default` without a password on ports 8123 and 9000. On port 8443 it does so once the handshake has seen a certificate of the authority, the analyst's for one. Whoever may `exec` or `port-forward` in namespace `clickhouse` can therefore act as `default`, which holds every right, so grant those two rights there only to people who administer the store.
 
-The operator's chart would make that password itself, with a value that is printed in its values file. The deploy installs the chart without it. A deploy over an install that already has the chart's password keeps it and prints a warning; to get a random one, remove the stack and the Secret `clickhouse-operator-altinity-clickhouse-operator` in namespace `clickhouse`, and install again.
+The operator's chart would make that password itself, with a value that is printed in its values file. The soc chart installs it without it. An install over one that already has the chart's password keeps it and prints a warning; to get a random one, remove the stack and the Secret `clickhouse-operator-altinity-clickhouse-operator` in namespace `clickhouse`, and install again.
 
 ### Network policies
 
-`tree/clickhouse-lab/network-policies.yaml` says who may open which port in namespace `clickhouse`:
+`charts/soc/templates/clickhouse/network-policies.yaml` says who may open which port in namespace `clickhouse`:
 
 | Pods | Port | Open to |
 |---|---|---|
@@ -203,9 +235,26 @@ Two connections inside the namespace are not encrypted: the operator's to ClickH
 
 ## Remove
 
+`helm uninstall soc -n honey` leaves the following in place:
+- the namespaces;
+- the ClickHouse installation and keeper, which keep running with their volumes;
+- the operator's login Secret;
+- the rows token;
+- the certificates.
+
+A new install with the same release name takes them over again.
+
+The sensor chart deletes its store's volume (`bob-keeper` in `honey`), which holds the learned profiles.
+
+To remove ClickHouse and its data as well, delete it while its operator is still running, then uninstall:
+
 ```sh
-skaffold delete -m soc-alpha
-px delete
+kubectl -n clickhouse delete chi forensic-soc-db
+kubectl -n clickhouse delete chk forensic-keeper
+helm uninstall soc -n honey
+helm uninstall pixie -n pl
 ```
+
+If the operator is deleted first, the installation cannot be deleted, because its finalizer is never processed.
 
 Check afterwards for PersistentVolumeClaims left in the `clickhouse` namespace; they hold the stored evidence.
