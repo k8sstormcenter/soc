@@ -1,5 +1,12 @@
 clickhouse:
   enabled: true
+  resources:
+    requests:
+      memory: 2Gi
+      cpu: "1"
+    limits:
+      memory: 6Gi
+      cpu: "3"
   tls:
     # Validity of the ClickHouse certificates, and how many days before the end
     # they are made anew (pre-upgrade).

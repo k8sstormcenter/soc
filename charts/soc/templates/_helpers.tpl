@@ -1,5 +1,8 @@
 {{- define "soc.chi" -}}
-{{ .Files.Get "files/clickhouse/installation.yaml" }}
+{{- $chi := .Files.Get "files/clickhouse/installation.yaml" -}}
+{{- $shipped := "          resources:\n            requests:\n              memory: 2Gi\n              cpu: \"1\"\n            limits:\n              memory: 6Gi\n              cpu: \"3\"\n" -}}
+{{- if not (contains $shipped $chi) }}{{ fail "files/clickhouse/installation.yaml no longer has the resources block that clickhouse.resources replaces" }}{{ end -}}
+{{ replace $shipped (printf "          resources:%s\n" (toYaml .Values.clickhouse.resources | nindent 12)) $chi }}
 {{- end }}
 
 {{- define "soc.hookImage" -}}
