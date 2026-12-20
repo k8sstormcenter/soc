@@ -66,7 +66,7 @@ This branch (`lts`) installs these versions:
 
 | Component | Version |
 |---|---|
-| Pixie (vizier) | `0.14.19-anc10-bpf7` |
+| Pixie (vizier) | `0.14.19-anc10-bpf16` |
 | bob-daemon chart | `1.41.0-duckling275`, images `docker.io/entlein/duckling`  |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.85-69b9f2d` |
 | dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc116` |
@@ -83,7 +83,7 @@ and `tree/dx/dx-daemon.yaml`; the chart version is pinned in `skaffold.yaml`.
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-anc10-bpf7 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+px deploy --vizier_version 0.14.19-anc10-bpf16 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
 
@@ -92,7 +92,7 @@ export PIXIE_API_KEY=$(px api-key create -s -d soc)
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-anc10-bpf7 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
+px deploy --vizier_version 0.14.19-anc10-bpf16 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
   --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```

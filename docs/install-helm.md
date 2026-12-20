@@ -17,32 +17,79 @@ Pixie stays a release of its own for these reasons:
 
 ## Install
 
-Pixie, then the Pixie API key and the pull secrets of the README, then soc:
+The cluster needs one node with 8 GiB of memory, for ClickHouse, and 6 GiB on every
+other node, with 2 CPUs each. These are the memory requests of the default values:
+
+| on | pods | memory | CPU |
+|---|---|---|---|
+| every node | Pixie's PEM 2 GiB (`pemMemoryRequest`), the daemon 1 GiB, the sensor 180 MiB, the export 128 MiB | 3.3 GiB | 0.25 |
+| one node each | ClickHouse 2 GiB, the sensor's keeper 400 MiB, its operator 100 MiB, ClickHouse Keeper 64 MiB | 2.6 GiB | 1.2 |
+
+On smaller nodes ClickHouse stays Pending and the export waits for it.
+
+You need `kubectl`, `helm` 3 or 4 and the Pixie CLI, and an account on the SOC cloud.
+The keys come from the SOC cloud:
 
 ```sh
+bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
+export PX_CLOUD_ADDR=soc.k8sstormcenter.com
+px auth login --manual
+export PIXIE_DEPLOY_KEY=$(px deploy-key create -s)
+export PIXIE_API_KEY=$(px api-key create -s -d soc)
+```
+
+The images of the sensor, the export and the daemon are private. The two Docker Hub
+pull tokens come with access to this branch:
+
+```sh
+export ENTLEIN_PULL_TOKEN='<first value>'
+export TANZEEE_PULL_TOKEN='<second value>'
+```
+
+Then, in the same shell, Pixie, the secrets and soc:
+
+```sh
+git clone -b lts https://github.com/k8sstormcenter/soc && cd soc
+
 helm install pixie pixie-operator-chart \
   --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.0 \
-  -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey=<your deploy key>
-kubectl -n pl wait --for=create secret/pl-cluster-secrets --timeout=15m
+  -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey="$PIXIE_DEPLOY_KEY"
+kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=15m
 
 kubectl -n pl create secret generic pl-adaptive-export-secrets \
   --from-literal=pixie-api-key="$PIXIE_API_KEY" \
   --from-literal=clickhouse-dsn=ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db
 
+kubectl create namespace honey
+kubectl -n honey create secret docker-registry duckling-pull --docker-server=https://index.docker.io/v1/ \
+  --docker-username=entlein --docker-password="$ENTLEIN_PULL_TOKEN"
+kubectl -n honey create secret docker-registry dx-pull --docker-server=https://index.docker.io/v1/ \
+  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN"
+kubectl -n pl create secret docker-registry adaptive-export-pull --docker-server=https://index.docker.io/v1/ \
+  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN"
+
+helm repo add altinity https://helm.altinity.com
+helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
 helm dependency build charts/soc
-helm install soc charts/soc -n honey --create-namespace --timeout 15m
+helm install soc charts/soc -n honey --timeout 15m
 kubectl -n pl rollout status ds/adaptive-export --timeout=10m
 kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 kubectl -n honey rollout status ds/dx-daemon --timeout=10m
+kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
 ```
 
-`PIXIE_API_KEY` comes from `px api-key create -s -d soc`, as in the README. The
-pull secrets `honey/duckling-pull`, `honey/dx-pull` and `pl/adaptive-export-pull`
-are made as in the README, before the soc install.
+On kernels 6.10 and later, uncomment the `patches` entry in `charts/pixie/values.yaml`
+before the Pixie install. On kind, mount the host's `/boot` into the node read-only
+(`extraMounts`), for Pixie's kernel headers.
 
-The deploy key comes from the SOC cloud, from its UI or from `px deploy-key create`.
+The sensor also watches the node's own processes
+(`bob-daemon.capabilities.hostProfileService: enable`). Until a profile is bound to a
+node, it raises one R1017 for the container `host` in `honey`: the node runs
+without a profile. Bind a node by labelling it, as the sensor chart's install notes say:
 
-On kernels 6.10 and later, uncomment the `patches` entry in `charts/pixie/values.yaml`.
+```sh
+kubectl label node <node> sbob/user-defined-profile=<binding>
+```
 
 ## Settings
 
