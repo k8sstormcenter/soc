@@ -6,30 +6,6 @@ metadata:
   name: pl-adaptive-export-service-account
   namespace: pl
 ---
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: {{ .Release.Name }}-adaptive-export
-  namespace: pl
-rules:
-- apiGroups: [""]
-  resources: ["pods"]
-  verbs: ["get", "list"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: {{ .Release.Name }}-adaptive-export
-  namespace: pl
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: {{ .Release.Name }}-adaptive-export
-subjects:
-- kind: ServiceAccount
-  name: pl-adaptive-export-service-account
-  namespace: pl
----
 {{- end }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -53,6 +29,11 @@ rules:
   - bob-daemon-bundle-policy
   verbs:
   - get
+{{- if eq .Values.pixie.mode "standalone-pem" }}
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+{{- end }}
 - nonResourceURLs: ["/openid/v1/jwks"]
   verbs: ["get"]
 ---
@@ -122,6 +103,8 @@ spec:
           value: "$(HOST_IP):50305"
         - name: PIXIE_CLUSTER_ID
           value: "standalone-pem"
+        - name: CLUSTER_NAME
+          value: {{ (index .Values "bob-daemon" "clusterName") | default "standalone-pem" | quote }}
         - name: CLICKHOUSE_DSN
           value: {{ .Values.aedx.adaptiveExport.clickhouseDsn | quote }}
         {{- else }}

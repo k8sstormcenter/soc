@@ -54,6 +54,7 @@ spec:
       {{- end }}
       tolerations: [{operator: Exists}]
       hostNetwork: true
+      hostPID: true
       dnsPolicy: ClusterFirstWithHostNet
       containers:
       - name: pem
@@ -67,6 +68,7 @@ spec:
         env:
         - {name: PL_STANDALONE_PEM, value: "true"}
         - {name: PL_HOST_ENV, value: "true"}
+        - {name: PL_HOST_PATH, value: "/host"}
         - {name: PL_TABLE_STORE_DATA_LIMIT_MB, value: {{ .Values.pixie.standalonePem.tableStoreLimitMB | quote }}}
         - {name: PL_PEM_DIRECT_QUERY_AUDIENCE, value: "px-soc"}
         - {name: PL_PEM_DIRECT_QUERY_ALLOWED_SUBJECTS, value: "system:serviceaccount:honey:dx-daemon,system:serviceaccount:pl:pl-adaptive-export-service-account"}
@@ -92,10 +94,8 @@ spec:
         securityContext:
           privileged: true
         volumeMounts:
-        - {name: sys, mountPath: /sys}
+        - {name: sys, mountPath: /sys, readOnly: true}
         - {name: host-root, mountPath: /host, readOnly: true}
-        - {name: lib-modules, mountPath: /lib/modules, readOnly: true}
-        - {name: usr-src, mountPath: /usr/src, readOnly: true}
         - {name: tmp, mountPath: /tmp}
         {{- if .Values.clickhouse.enabled }}
         - {name: ch-ca, mountPath: /etc/ch-client, readOnly: true}
@@ -108,10 +108,6 @@ spec:
         hostPath: {path: /sys}
       - name: host-root
         hostPath: {path: /}
-      - name: lib-modules
-        hostPath: {path: /lib/modules}
-      - name: usr-src
-        hostPath: {path: /usr/src}
       - name: tmp
         emptyDir: {}
       {{- if .Values.clickhouse.enabled }}

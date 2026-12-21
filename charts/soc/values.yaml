@@ -25,8 +25,8 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/vizier-pem_image
-      tag: 0.14.21-alpha.1
-      digest: sha256:ab17407b56e96a00a58f8db2ceeeffb0441a877c56c1ef918cb15e7bf853e5a8
+      tag: 0.14.21-alpha.3
+      digest: sha256:f01ba11cc394ab88cb7aca5132500eea11ca36b9da2ad3cbd24f2987026c6738
     pullSecret: ""
     tableStoreLimitMB: 384
     bpfLoopLimit: 41
@@ -43,8 +43,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.98-alpha.1
-      digest: sha256:c22c7e48dd790cce5715ef78082c741180396f18aea6cc4cadd3fef06c238b03
+      tag: 0.16.98-alpha.2
+      digest: sha256:971c30ca246bc03e53735ded41fb2c0df896d6bb0a5c30f39db99d2b2db9b064
     pullSecret: adaptive-export-pull
     clickhouseDsn: "ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db"
     resources:
@@ -53,8 +53,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-active-rc124-alpha.1
-      digest: sha256:7fdad2b2df9f7b28d674498691dbc7d96bc257031f818fea5b815d1e9aa76916
+      tag: 0.6.0-active-rc124-alpha.2
+      digest: sha256:c7bc53978c0c30e79aa4e5a08d2629a62ad03ca6876ba3ec45c027a9ba278745
     pullSecret: dx-pull
     resources:
       requests: {cpu: 50m, memory: 1Gi}
