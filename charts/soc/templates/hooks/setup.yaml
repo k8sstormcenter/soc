@@ -49,7 +49,7 @@ rules:
   {{- if .Values.clickhouse.enabled }}
   - apiGroups: [""]
     resources: [pods]
-    verbs: [delete]
+    verbs: [get, list, delete]
   {{- end }}
   {{- if .Values.aedx.enabled }}
   - apiGroups: [""]
