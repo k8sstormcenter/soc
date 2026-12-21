@@ -116,6 +116,8 @@ spec:
         - name: ADAPTIVE_CALLER_TOKEN_FILE
           value: /var/run/secrets/px-soc/token
         {{- if eq .Values.pixie.mode "standalone-pem" }}
+        - name: DX_STANDALONE_PEM
+          value: "true"
         - name: ADAPTIVE_MUTATION_ADDR
           value: "$(HOST_IP):50305"
         - name: PIXIE_CLUSTER_ID
