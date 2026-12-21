@@ -22,6 +22,8 @@ rules:
 - apiGroups: ["cilium.io"]
   resources: ["ciliumnodes"]
   verbs: ["get", "list"]
+- nonResourceURLs: ["/openid/v1/jwks"]
+  verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -49,21 +51,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata: {name: dx-daemon-kssync, namespace: honey}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: dx-daemon-kssync}
-subjects: [{kind: ServiceAccount, name: dx-daemon, namespace: honey}]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata: {name: dx-daemon-signing-key, namespace: pl}
-rules:
-- apiGroups: [""]
-  resources: ["secrets"]
-  resourceNames: ["pl-cluster-secrets"]
-  verbs: ["get"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: {name: dx-daemon-signing-key, namespace: pl}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: dx-daemon-signing-key}
 subjects: [{kind: ServiceAccount, name: dx-daemon, namespace: honey}]
 ---
 apiVersion: apps/v1
@@ -94,13 +81,24 @@ spec:
         - {name: POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
         - {name: DX_CAPTURE_POLICY, value: "adaptive_base"}
         - {name: DX_RECEIVER_TLS, value: "1"}
+        {{- if .Values.clickhouse.enabled }}
+        - {name: DX_RECEIVER_TLS_CERT, value: "/etc/ch-client/tls.crt"}
+        - {name: DX_RECEIVER_TLS_KEY, value: "/etc/ch-client/tls.key"}
+        {{- end }}
         - {name: AE_CONTROL_ADDR, value: "https://adaptive-export-control.pl.svc.cluster.local:9100"}
-        - {name: PX_API_KEY, valueFrom: {secretKeyRef: {name: dx-pixie-auth, key: api-key, optional: true}}}
-        - {name: PX_CLUSTER_ID, valueFrom: {secretKeyRef: {name: dx-pixie-auth, key: cluster-id, optional: true}}}
-        - {name: PX_CLOUD_ADDR, valueFrom: {secretKeyRef: {name: dx-pixie-auth, key: cloud-addr, optional: true}}}
         - {name: DX_BENCH, value: "pemdirect"}
-        - {name: PL_JWT_SIGNING_KEY, valueFrom: {secretKeyRef: {name: dx-vizier-direct, key: jwt-signing-key, optional: true}}}
+        - {name: DX_PEM_ADDR, value: "$(HOST_IP):50305"}
+        - {name: DX_PEM_DIRECT_ADDR, value: "$(HOST_IP):50305"}
+        - {name: DX_DATA_DETECT, value: "true"}
+        - {name: DX_CALLER_TOKEN_FILE, value: "/var/run/secrets/px-soc/token"}
+        - {name: DX_JWT_SECRET, value: "off"}
+        {{- if eq .Values.pixie.mode "standalone-pem" }}
+        - {name: DX_STANDALONE_PEM, value: "true"}
+        - {name: DX_VIZIER_DIRECT_ADDR, value: "$(HOST_IP):50305"}
+        - {name: PX_CLUSTER_ID, value: "standalone-pem"}
+        {{- else }}
         - {name: DX_VIZIER_DIRECT_ADDR, value: "vizier-query-broker-svc.pl.svc.cluster.local:50300"}
+        {{- end }}
         - {name: PX_DISABLE_TLS, value: "1"}
         - {name: DX_PX_TIMEOUT_S, value: "90"}
         - {name: DX_TELEMETRY_CACHE, value: "1"}
@@ -119,13 +117,21 @@ spec:
         volumeMounts:
         # Signing half of the direct alert stream keypair (tree/kubescape/ensure-direct-jwt.sh).
         - {name: alert-key, mountPath: /etc/dx/node-agent-direct-jwt, readOnly: true}
-        # The login to ClickHouse (tree/clickhouse-lab/ensure-tls.sh).
+        # The login to ClickHouse (ensure-tls.sh); also carries dx-daemon SANs (CA in pl/clickhouse-client-tls).
         - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
+        - {name: px-soc-token, mountPath: /var/run/secrets/px-soc, readOnly: true}
       volumes:
       - name: alert-key
         secret: {secretName: node-agent-direct-jwt}
       - name: ch-client
         secret: {secretName: dx-clickhouse-tls}
+      - name: px-soc-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: px-soc
+              expirationSeconds: 600
+              path: token
 ---
 apiVersion: v1
 kind: Service

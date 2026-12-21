@@ -1,0 +1,120 @@
+{{- if eq .Values.pixie.mode "standalone-pem" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vizier-pem
+  namespace: pl
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: vizier-pem
+rules:
+- apiGroups: [""]
+  resources: ["pods", "nodes", "services", "endpoints", "namespaces"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["apps"]
+  resources: ["replicasets", "deployments", "statefulsets", "daemonsets"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["batch"]
+  resources: ["jobs", "cronjobs"]
+  verbs: ["get", "list", "watch"]
+- nonResourceURLs: ["/openid/v1/jwks"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: vizier-pem
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: vizier-pem
+subjects:
+- kind: ServiceAccount
+  name: vizier-pem
+  namespace: pl
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: vizier-pem
+  namespace: pl
+  labels: {name: vizier-pem}
+spec:
+  selector:
+    matchLabels: {name: vizier-pem}
+  template:
+    metadata:
+      labels: {name: vizier-pem}
+    spec:
+      serviceAccountName: vizier-pem
+      {{- with .Values.pixie.standalonePem.pullSecret }}
+      imagePullSecrets: [{name: {{ . }}}]
+      {{- end }}
+      tolerations: [{operator: Exists}]
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+      - name: pem
+        image: "{{ .Values.pixie.standalonePem.image.repository }}:{{ .Values.pixie.standalonePem.image.tag }}"
+        imagePullPolicy: IfNotPresent
+        args:
+        - "--stirling_bpf_loop_limit={{ .Values.pixie.standalonePem.bpfLoopLimit }}"
+        ports:
+        - {name: direct, containerPort: 50305, hostPort: 50305}
+        - {name: health, containerPort: 8090, hostPort: 8090}
+        env:
+        - {name: PL_STANDALONE_PEM, value: "true"}
+        - {name: PL_HOST_ENV, value: "true"}
+        - {name: PL_TABLE_STORE_DATA_LIMIT_MB, value: {{ .Values.pixie.standalonePem.tableStoreLimitMB | quote }}}
+        - {name: PL_JWT_AUDIENCE, value: "px-soc"}
+        - {name: PL_P2_SCRUBBER_CA_FILE, value: "/etc/ch-client/ca.crt"}
+        - {name: PL_POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+        - {name: PL_POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+        - {name: PL_HOST_IP, valueFrom: {fieldRef: {fieldPath: status.hostIP}}}
+        - {name: PL_NODE_NAME, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}
+        {{- if .Values.pixie.standalonePem.startupTracepointsConfigMap }}
+        - {name: PL_STARTUP_TRACEPOINTS_FILE, value: "/etc/pixie/tracepoints/tracepoints.json"}
+        {{- end }}
+        readinessProbe:
+          httpGet: {path: /readyz, port: 8090}
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: {path: /healthz, port: 8090}
+          initialDelaySeconds: 30
+          periodSeconds: 20
+        resources: {{- toYaml .Values.pixie.standalonePem.resources | nindent 10 }}
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - {name: sys, mountPath: /sys}
+        - {name: host-root, mountPath: /host, readOnly: true}
+        - {name: lib-modules, mountPath: /lib/modules, readOnly: true}
+        - {name: usr-src, mountPath: /usr/src, readOnly: true}
+        - {name: tmp, mountPath: /tmp}
+        - {name: ch-ca, mountPath: /etc/ch-client, readOnly: true}
+        {{- if .Values.pixie.standalonePem.startupTracepointsConfigMap }}
+        - {name: startup-tracepoints, mountPath: /etc/pixie/tracepoints, readOnly: true}
+        {{- end }}
+      volumes:
+      - name: sys
+        hostPath: {path: /sys}
+      - name: host-root
+        hostPath: {path: /}
+      - name: lib-modules
+        hostPath: {path: /lib/modules}
+      - name: usr-src
+        hostPath: {path: /usr/src}
+      - name: tmp
+        emptyDir: {}
+      - name: ch-ca
+        secret:
+          secretName: clickhouse-client-tls
+          items: [{key: ca.crt, path: ca.crt}]
+      {{- if .Values.pixie.standalonePem.startupTracepointsConfigMap }}
+      - name: startup-tracepoints
+        configMap: {name: {{ .Values.pixie.standalonePem.startupTracepointsConfigMap }}}
+      {{- end }}
+{{- end }}

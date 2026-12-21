@@ -132,6 +132,13 @@ keyUsage=digitalSignature
 extendedKeyUsage=clientAuth
 authorityKeyIdentifier=keyid
 EXT
+cat > dx.ext <<EXT
+basicConstraints=CA:FALSE
+keyUsage=digitalSignature
+extendedKeyUsage=clientAuth,serverAuth
+authorityKeyIdentifier=keyid
+subjectAltName=DNS:dx-daemon.honey.svc.$CLUSTER_DOMAIN,DNS:dx-daemon.honey.svc,DNS:localhost,IP:127.0.0.1
+EXT
 
 key() { openssl ecparam -name prime256v1 -genkey -noout -out "$1"; }
 key ca.key
@@ -145,7 +152,9 @@ leaf() { # name of the pair, CN, extensions
 }
 leaf server "$svc.$CH_NS.svc.$CLUSTER_DOMAIN" server.ext
 for user in $USERS; do
-  leaf "$user" "$user" client.ext
+  ext=client.ext
+  [ "$user" = dx_reader ] && ext=dx.ext
+  leaf "$user" "$user" "$ext"
 done
 rm -f ca.key
 
