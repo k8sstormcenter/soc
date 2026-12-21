@@ -32,8 +32,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.95-395f306
-      digest: sha256:0bd86c16221eb7b0927f3a3e36be28c272a01d19f334f280782cb8e8523d952d
+      tag: 0.16.97-399567b
+      digest: sha256:f0f259572cb3a9108b5aae1067333d9156d753dffee84074d2b96835212eacf9
     pullSecret: adaptive-export-pull
     resources:
       requests: {cpu: 100m, memory: 128Mi}
@@ -41,8 +41,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-active-rc119
-      digest: sha256:5835119cd74b905dc2b99d0181261c96722adff13fabba555dbd8d0b7bdec183
+      tag: 0.6.0-active-rc122
+      digest: sha256:a23fb478f461eeb93d436408088bb34875bb89f8af33ba266a0d3f8ed9275280
     pullSecret: dx-pull
     resources:
       requests: {cpu: 50m, memory: 1Gi}
