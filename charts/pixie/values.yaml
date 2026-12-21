@@ -2,7 +2,9 @@
 # Install before the soc chart (docs/install-helm.md) with:
 #   --set deployKey=<your deploy key>
 # Runtime defaults (including BPF loop limit for kernels 6.10+) live in k8s/vizier/.
-version: 0.14.21-alpha.3
+version: 0.14.21-alpha.5
 cloudAddr: soc.k8sstormcenter.com:443
 pemMemoryRequest: 2Gi
 pemMemoryLimit: 4Gi
+patches:
+  vizier-query-broker: '{"spec":{"template":{"spec":{"containers":[{"name":"app","env":[{"name":"PL_P2_SCRUBBER_URL","value":"https://dx-daemon.honey.svc:9099/p2/scrub"},{"name":"PL_P2_SCRUBBER_CA_FILE","value":"/clickhouse-certs/ca.crt"}]}]}}}}'
