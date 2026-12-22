@@ -108,9 +108,9 @@ jobs:
           sudo sysctl -w fs.inotify.max_user_instances=8192
           sudo sysctl -w fs.inotify.max_user_watches=524288
           ulimit -n 1048576 || true
-          if [ ! -d "/lib/modules/$(uname -r)/build" ]; then
-            sudo apt-get update -qq && sudo apt-get install -y "linux-headers-$(uname -r)" || true
-          fi
+          # Unlink host Linux 7.0 headers (-fms-extensions breaks BCC Clang) so vizier-pem
+          # deterministically uses its Clang-compatible packaged headers + TaskStructResolver.
+          sudo rm -rf "/lib/modules/$(uname -r)/build" "/lib/modules/$(uname -r)/source" || true
           sudo mountpoint -q /sys/kernel/debug || sudo mount -t debugfs debugfs /sys/kernel/debug || true
           curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC="server --disable=traefik --secrets-encryption" sh -
           KCFG="${RUNNER_TEMP}/k3s.yaml"
@@ -123,6 +123,12 @@ jobs:
             sleep 2
           done
           KUBECONFIG="$KCFG" kubectl wait --for=condition=Ready node --all --timeout=180s
+          for i in $(seq 1 60); do
+            if KUBECONFIG="$KCFG" kubectl -n kube-system get deploy coredns local-path-provisioner >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
           KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/coredns --timeout=120s
           KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/local-path-provisioner --timeout=120s
           KUBECONFIG="$KCFG" kubectl get nodes -o wide
@@ -363,9 +369,9 @@ jobs:
           sudo sysctl -w fs.inotify.max_user_instances=8192
           sudo sysctl -w fs.inotify.max_user_watches=524288
           ulimit -n 1048576 || true
-          if [ ! -d "/lib/modules/$(uname -r)/build" ]; then
-            sudo apt-get update -qq && sudo apt-get install -y "linux-headers-$(uname -r)" || true
-          fi
+          # Unlink host Linux 7.0 headers (-fms-extensions breaks BCC Clang) so vizier-pem
+          # deterministically uses its Clang-compatible packaged headers + TaskStructResolver.
+          sudo rm -rf "/lib/modules/$(uname -r)/build" "/lib/modules/$(uname -r)/source" || true
           sudo mountpoint -q /sys/kernel/debug || sudo mount -t debugfs debugfs /sys/kernel/debug || true
           curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC="server --disable=traefik --secrets-encryption" sh -
           KCFG="${RUNNER_TEMP}/k3s.yaml"
@@ -378,6 +384,12 @@ jobs:
             sleep 2
           done
           KUBECONFIG="$KCFG" kubectl wait --for=condition=Ready node --all --timeout=180s
+          for i in $(seq 1 60); do
+            if KUBECONFIG="$KCFG" kubectl -n kube-system get deploy coredns local-path-provisioner >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
           KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/coredns --timeout=120s
           KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/local-path-provisioner --timeout=120s
           KUBECONFIG="$KCFG" kubectl get nodes -o wide
