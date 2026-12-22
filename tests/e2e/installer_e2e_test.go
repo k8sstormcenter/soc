@@ -78,6 +78,10 @@ func envOr(key, def string) string {
 	return def
 }
 
+func isStandalonePEMMode() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("PIXIE_MODE")), "standalone-pem")
+}
+
 func kubectlBin() string {
 	return envOr("KUBECTL_BIN", defaultKubectlBin)
 }
@@ -343,7 +347,10 @@ type chObject struct {
 }
 
 func TestAllClickHouseObjects(t *testing.T) {
-	vz := getVizierClient(t)
+	var vz *pxapi.VizierClient
+	if !isStandalonePEMMode() {
+		vz = getVizierClient(t)
+	}
 	pod := clickHousePod()
 	dsn := envOr("PX_CH_DSN", defaultCHDSN)
 
@@ -476,6 +483,9 @@ func TestAllClickHouseObjects(t *testing.T) {
 	t.Logf("Found %d ClickHouse tables/views with BOTH event_time and hostname columns for Carnot testing", len(carnotTargets))
 
 	t.Run("carnot_ch", func(t *testing.T) {
+		if isStandalonePEMMode() {
+			t.Skip("skipping Cloud/Broker test in standalone-pem mode")
+		}
 		pass, fail := 0, 0
 		for _, o := range carnotTargets {
 			o := o
@@ -499,6 +509,9 @@ func TestAllClickHouseObjects(t *testing.T) {
 }
 
 func TestAllPixieTables(t *testing.T) {
+	if isStandalonePEMMode() {
+		t.Skip("skipping Cloud/Broker test in standalone-pem mode")
+	}
 	vz := getVizierClient(t)
 
 	tablesOut, _, dur, err := execPxL(vz, "import px; px.display(px.GetTables())", 30*time.Second)
@@ -681,6 +694,9 @@ func compileViewPxL(pxlCode string, vis visSpec, dsn string) (string, int, error
 }
 
 func TestAllDXViews(t *testing.T) {
+	if isStandalonePEMMode() {
+		t.Skip("skipping Cloud/Broker test in standalone-pem mode")
+	}
 	vz := getVizierClient(t)
 	dsn := envOr("PX_CH_DSN", defaultCHDSN)
 	viewsDir := strings.TrimSpace(os.Getenv("PXL_DX_VIEWS_DIR"))

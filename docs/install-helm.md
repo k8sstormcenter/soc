@@ -72,7 +72,7 @@ The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-e
 | Value | Default | Purpose |
 |---|---|---|
 | `pixie.mode` | `external` | `external` or `standalone-pem` |
-| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.22-beta.1` | Standalone PEM image |
+| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.22-beta.2` | Standalone PEM image |
 | `pixie.standalonePem.tableStoreLimitMB` | `384` | Table store memory limit (MiB) |
 | `pixie.standalonePem.bpfLoopLimit` | `41` | Stirling BPF loop limit |
 | `pixie.standalonePem.startupTracepointsConfigMap` | `""` | Optional ConfigMap with `tracepoints.json` |

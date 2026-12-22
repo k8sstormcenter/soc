@@ -474,7 +474,8 @@ metadata:
     sbob/status: ready
     sbob/workload-container-type: containers
   labels:
-    sbob/workload-api-version: apps/v1
+    sbob/workload-api-group: apps
+    sbob/workload-api-version: v1
     sbob/workload-container-name: stress-client
     sbob/workload-kind: Deployment
     sbob/workload-name: stress-client
@@ -715,6 +716,9 @@ WHERE user = 'forensic_analyst'
 }
 
 func TestStressAndDXViewPerfBenchmark(t *testing.T) {
+	if isStandalonePEMMode() {
+		t.Skip("skipping Cloud/Broker test in standalone-pem mode")
+	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("E2E_RUN_STRESS_BENCHMARK")), "false") {
 		t.Skip("E2E_RUN_STRESS_BENCHMARK=false")
 	}

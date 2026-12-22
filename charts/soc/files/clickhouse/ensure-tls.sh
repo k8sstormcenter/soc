@@ -79,7 +79,7 @@ has pl clickhouse-client-tls && had_pl_tls=true
 had_pl_ch_secret=false
 has pl pl-clickhouse-secrets && had_pl_ch_secret=true
 restart_vizier_if_present() {
-  for wl in daemonset/vizier-pem deployment/kelvin deployment/vizier-query-broker; do
+  for wl in daemonset/vizier-pem deployment/kelvin deployment/vizier-query-broker daemonset/adaptive-export; do
     kubectl -n pl get "$wl" >/dev/null 2>&1 && kubectl -n pl rollout restart "$wl" >/dev/null || true
   done
 }
