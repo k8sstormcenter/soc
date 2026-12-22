@@ -575,6 +575,7 @@ spec:
     metadata:
       labels:
         app: stress-echo
+        sbob/learning-period: "45s"
     spec:
       containers:
         - name: stress-echo
@@ -634,6 +635,7 @@ spec:
     metadata:
       labels:
         app: stress-client
+        sbob/learning-period: "45s"
     spec:
       containers:
         - name: stress-client
@@ -737,8 +739,8 @@ func TestStressAndDXViewPerfBenchmark(t *testing.T) {
 	t.Log("Phase 1: Deploying e2e-stress workload (HTTP, WebSocket, TLS, DNS, process/file activity)")
 	deployStressWorkload(t)
 
-	t.Log("Phase 1a: Running 25s baseline traffic for bob-daemon ContainerProfile learning")
-	if out, err := kubectlRun("", "-n", stressNamespace, "exec", "deploy/stress-client", "--", "python3", "/scripts/client.py", "phase1", "25"); err != nil {
+	t.Log("Phase 1a: Running 50s baseline traffic for bob-daemon ContainerProfile learning")
+	if out, err := kubectlRun("", "-n", stressNamespace, "exec", "deploy/stress-client", "--", "python3", "/scripts/client.py", "phase1", "50"); err != nil {
 		t.Fatalf("phase1 baseline client failed: %v", err)
 	} else {
 		t.Logf("Phase 1a output: %s", strings.TrimSpace(out))

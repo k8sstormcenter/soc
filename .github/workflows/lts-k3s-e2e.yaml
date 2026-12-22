@@ -11,6 +11,21 @@ on:
         default: "external"
         type: choice
         options: [external, standalone-pem]
+      bob_auto_image_repo:
+        description: "Optional bob-auto-sbob image repository override"
+        required: false
+        default: ""
+        type: string
+      bob_auto_image_tag:
+        description: "Optional bob-auto-sbob image tag override"
+        required: false
+        default: ""
+        type: string
+      bob_auto_image_digest:
+        description: "Optional bob-auto-sbob image digest override"
+        required: false
+        default: ""
+        type: string
 
 concurrency:
   group: lts-k3s-e2e-${{ github.ref }}
@@ -166,20 +181,36 @@ jobs:
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Install soc Helm chart
+        env:
+          BOB_AUTO_IMAGE_REPO: ${{ inputs.bob_auto_image_repo }}
+          BOB_AUTO_IMAGE_TAG: ${{ inputs.bob_auto_image_tag }}
+          BOB_AUTO_IMAGE_DIGEST: ${{ inputs.bob_auto_image_digest }}
         run: |
           helm repo add altinity https://helm.altinity.com
           helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
           helm dependency build charts/soc
           MODE="${{ inputs.pixie_mode || 'external' }}"
+          BOB_AUTO_IMG_ARGS=()
+          if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
           helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" \
             --set bobAutoSBoB.enabled=true \
-            --set bobAutoSBoB.interval=1m \
-            --set bobAutoSBoB.maxDuration=2m \
+            --set bobAutoSBoB.interval=60s \
+            --set bobAutoSBoB.maxDuration=15m \
             --set 'bobAutoSBoB.schedule=*/1 * * * *' \
-            --set bob-daemon.nodeAgent.config.learningPeriod=30s \
-            --set bob-daemon.nodeAgent.config.maxLearningPeriod=90s \
+            --set bob-daemon.nodeAgent.config.learningPeriod=45s \
             --set bob-daemon.nodeAgent.config.updatePeriod=30s \
             --set bob-daemon.nodeAgent.config.suggester.enabled=true \
+            --set bob-daemon.nodeAgent.config.suggester.mode=bundle \
+            --set bob-daemon.nodeAgent.config.suggester.conservative=true \
+            --set bob-daemon.nodeAgent.config.suggester.delta.enabled=true \
+            --set bob-daemon.nodeAgent.config.suggester.delta.expiry=24h \
+            --set bob-daemon.nodeAgent.config.suggester.delta.argsLiteralCap=3 \
+            --set bob-daemon.nodeAgent.config.suggester.peers.enabled=true \
+            --set bob-daemon.nodeAgent.config.suggester.peers.crossNamespace=true \
+            --set bob-daemon.nodeAgent.config.suggester.scope=all \
+            "${BOB_AUTO_IMG_ARGS[@]}" \
             --wait --timeout 15m
           if [ "$MODE" = "standalone-pem" ]; then
             kubectl -n pl rollout status ds/vizier-pem --timeout=10m
@@ -225,6 +256,10 @@ jobs:
 
       - name: Verify idempotent second helm upgrade (zero restarts & zero spurious reconciles)
         if: ${{ inputs.pixie_mode != 'standalone-pem' }}
+        env:
+          BOB_AUTO_IMAGE_REPO: ${{ inputs.bob_auto_image_repo }}
+          BOB_AUTO_IMAGE_TAG: ${{ inputs.bob_auto_image_tag }}
+          BOB_AUTO_IMAGE_DIGEST: ${{ inputs.bob_auto_image_digest }}
         run: |
           set -euo pipefail
           count_reconciles() {
@@ -238,15 +273,27 @@ jobs:
           snapshot_pods > /tmp/pods-before.txt
 
           MODE="${{ inputs.pixie_mode || 'external' }}"
+          BOB_AUTO_IMG_ARGS=()
+          if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
           helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" \
             --set bobAutoSBoB.enabled=true \
-            --set bobAutoSBoB.interval=1m \
-            --set bobAutoSBoB.maxDuration=2m \
+            --set bobAutoSBoB.interval=60s \
+            --set bobAutoSBoB.maxDuration=15m \
             --set 'bobAutoSBoB.schedule=*/1 * * * *' \
-            --set bob-daemon.nodeAgent.config.learningPeriod=30s \
-            --set bob-daemon.nodeAgent.config.maxLearningPeriod=90s \
+            --set bob-daemon.nodeAgent.config.learningPeriod=45s \
             --set bob-daemon.nodeAgent.config.updatePeriod=30s \
             --set bob-daemon.nodeAgent.config.suggester.enabled=true \
+            --set bob-daemon.nodeAgent.config.suggester.mode=bundle \
+            --set bob-daemon.nodeAgent.config.suggester.conservative=true \
+            --set bob-daemon.nodeAgent.config.suggester.delta.enabled=true \
+            --set bob-daemon.nodeAgent.config.suggester.delta.expiry=24h \
+            --set bob-daemon.nodeAgent.config.suggester.delta.argsLiteralCap=3 \
+            --set bob-daemon.nodeAgent.config.suggester.peers.enabled=true \
+            --set bob-daemon.nodeAgent.config.suggester.peers.crossNamespace=true \
+            --set bob-daemon.nodeAgent.config.suggester.scope=all \
+            "${BOB_AUTO_IMG_ARGS[@]}" \
             --wait --timeout 10m
 
           RECON_AFTER="$(count_reconciles)"
