@@ -51,7 +51,7 @@ Prerelease `-alpha.*` / `-beta.*` operator tags publish `pixie-operator-chart-<v
 
 ```sh
 helm upgrade --install pixie \
-  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-alpha.4/pixie-operator-chart-0.2.3-alpha.4.tgz \
+  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-beta.1/pixie-operator-chart-0.2.3-beta.1.tgz \
   -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey="$PIXIE_DEPLOY_KEY"
 kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m && \
   kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
@@ -78,7 +78,7 @@ The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-e
 | Value | Default | Purpose |
 |---|---|---|
 | `pixie.mode` | `external` | `external` or `standalone-pem` |
-| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.22-alpha.7` | Standalone PEM image |
+| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.22-beta.1` | Standalone PEM image |
 | `pixie.standalonePem.tableStoreLimitMB` | `384` | Table store memory limit (MiB) |
 | `pixie.standalonePem.bpfLoopLimit` | `41` | Stirling BPF loop limit |
 | `pixie.standalonePem.startupTracepointsConfigMap` | `""` | Optional ConfigMap with `tracepoints.json` |
