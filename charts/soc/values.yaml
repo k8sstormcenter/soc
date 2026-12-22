@@ -25,8 +25,8 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/vizier-pem_image
-      tag: 0.14.21
-      digest: sha256:42d50e3cb2eda25b0ca2a34b28abf84b73ba080c44e1c21163e0be89130a6429
+      tag: 0.14.22-alpha.6
+      digest: sha256:96c8b4d13240d2aeb980a3197fdf2ce400b2b9e6dafadba17929e4b332e7dc2c
     pullSecret: ""
     tableStoreLimitMB: 384
     bpfLoopLimit: 41

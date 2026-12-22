@@ -1,8 +1,8 @@
-# Values for the Pixie fork's operator chart 0.2.3-alpha.3 (external mode).
+# Values for the Pixie fork's operator chart 0.2.3-alpha.4 (external mode).
 # Install before the soc chart (docs/install-helm.md) with:
 #   --set deployKey=<your deploy key>
 # Runtime defaults (including BPF loop limit for kernels 6.10+) live in k8s/vizier/.
-version: 0.14.22-alpha.3
+version: 0.14.22-alpha.6
 cloudAddr: soc.k8sstormcenter.com:443
 # Production clusters with large workloads can raise pemMemoryRequest: 2Gi / pemMemoryLimit: 4Gi.
 pemMemoryRequest: 512Mi
