@@ -67,7 +67,7 @@ jobs:
   k3s-e2e-external:
     name: K3s E2E (All Tables, ClickHouse Objects & dx Views)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     needs: helm-lint-and-template
     env:
       KUBECONFIG: /etc/rancher/k3s/k3s.yaml
@@ -171,7 +171,16 @@ jobs:
           helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
           helm dependency build charts/soc
           MODE="${{ inputs.pixie_mode || 'external' }}"
-          helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" --wait --timeout 15m
+          helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" \
+            --set bobAutoSBoB.enabled=true \
+            --set bobAutoSBoB.interval=1m \
+            --set bobAutoSBoB.maxDuration=2m \
+            --set 'bobAutoSBoB.schedule=*/1 * * * *' \
+            --set bob-daemon.nodeAgent.config.learningPeriod=30s \
+            --set bob-daemon.nodeAgent.config.maxLearningPeriod=90s \
+            --set bob-daemon.nodeAgent.config.updatePeriod=30s \
+            --set bob-daemon.nodeAgent.config.suggester.enabled=true \
+            --wait --timeout 15m
           if [ "$MODE" = "standalone-pem" ]; then
             kubectl -n pl rollout status ds/vizier-pem --timeout=10m
           fi
@@ -200,10 +209,19 @@ jobs:
           PX_API_KEY: ${{ secrets.PIXIE_API_KEY }}
           PX_CLOUD_ADDR: ${{ env.PX_CLOUD_ADDR }}
           PXL_DX_VIEWS_DIR: /tmp/pixie-views/src/pxl_scripts/dx
+          E2E_PERF_REPORT_JSON: /tmp/dx-view-perf-benchmark.json
         run: |
           set +x
           cd tests/e2e
-          go test -v -timeout 20m ./...
+          go test -v -timeout 30m ./...
+
+      - name: Upload dx view perf benchmark report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dx-view-perf-benchmark
+          path: /tmp/dx-view-perf-benchmark.json
+          if-no-files-found: ignore
 
       - name: Verify idempotent second helm upgrade (zero restarts & zero spurious reconciles)
         if: ${{ inputs.pixie_mode != 'standalone-pem' }}
@@ -220,7 +238,16 @@ jobs:
           snapshot_pods > /tmp/pods-before.txt
 
           MODE="${{ inputs.pixie_mode || 'external' }}"
-          helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" --wait --timeout 10m
+          helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" \
+            --set bobAutoSBoB.enabled=true \
+            --set bobAutoSBoB.interval=1m \
+            --set bobAutoSBoB.maxDuration=2m \
+            --set 'bobAutoSBoB.schedule=*/1 * * * *' \
+            --set bob-daemon.nodeAgent.config.learningPeriod=30s \
+            --set bob-daemon.nodeAgent.config.maxLearningPeriod=90s \
+            --set bob-daemon.nodeAgent.config.updatePeriod=30s \
+            --set bob-daemon.nodeAgent.config.suggester.enabled=true \
+            --wait --timeout 10m
 
           RECON_AFTER="$(count_reconciles)"
           snapshot_pods > /tmp/pods-after.txt

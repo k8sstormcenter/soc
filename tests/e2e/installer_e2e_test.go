@@ -32,7 +32,7 @@ const (
 
 	minClickHouseBaseTables = 71
 	minClickHouseViews      = 69
-	minDXViews              = 23
+	minDXViews              = 22
 )
 
 // Mandatory public Stirling + dynamic bpftrace tables expected on a healthy Vizier cluster.

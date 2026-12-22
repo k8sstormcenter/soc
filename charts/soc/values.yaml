@@ -124,13 +124,18 @@ bob-daemon:
       - name: ENABLE_PROFILER
         value: "1"
 
-# Suggest-only SBoB discovery; suggestions are NEVER auto-bound to workloads.
+# Conservative fragmented SBoB auto-bind (disabled by default; enable with
+# bobAutoSBoB.enabled=true and an image providing /usr/bin/bob-auto-sbob).
 bobAutoSBoB:
-  enabled: true
-  warmupDuration: 3h
+  enabled: false
+  interval: 3h
+  maxDuration: 24h
   schedule: "*/15 * * * *"
+  bindPrefix: ""
+  bobctlPath: /usr/bin/bobctl
   excludeNamespaces:
     - kube-system
+    - local-path-storage
     - honey
     - clickhouse
     - pl
@@ -139,3 +144,5 @@ bobAutoSBoB:
   image:
     repository: ""
     tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
