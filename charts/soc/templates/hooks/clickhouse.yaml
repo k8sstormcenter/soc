@@ -12,7 +12,8 @@
     (dict "apiGroups" (list "apps") "resources" (list "daemonsets") "resourceNames" (list "vizier-pem") "verbs" (list "get" "patch"))
     (dict "apiGroups" (list "apps") "resources" (list "deployments") "resourceNames" (list "kelvin" "vizier-query-broker") "verbs" (list "get" "patch")))
   "honey" (list
-    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch"))) }}
+    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch"))
+    (dict "apiGroups" (list "apps") "resources" (list "daemonsets") "resourceNames" (list "dx-daemon") "verbs" (list "get" "patch"))) }}
 {{- range $ns := list "clickhouse" "pl" "honey" }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

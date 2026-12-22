@@ -2,10 +2,15 @@
 # Ensures the certificates for ClickHouse's TLS port and for its certificate
 # logins exist:
 #   clickhouse/forensic-soc-db-tls   tls.crt tls.key ca.crt   the server's
-# and one client certificate for each user that installation.yaml defines with
-# ssl_certificates/common_name and ELSEWHERE does not name, in the Secret that
-# PLACES names for it. A client logs in as the ClickHouse user named by its
-# certificate's CN.
+#   honey/dx-server-tls              tls.crt tls.key ca.crt   dx-daemon:9099 (serverAuth only)
+# and one clientAuth-only client certificate for each user that
+# installation.yaml defines with ssl_certificates/common_name and ELSEWHERE
+# does not name, in the Secret that PLACES names for it. A client logs in as
+# the ClickHouse user named by its certificate's CN.
+#
+# honey/dx-server-tls is signed by the same ephemeral CA so
+# pl/clickhouse-client-tls/ca.crt verifies it, while dx_reader keeps a
+# clientAuth-only leaf.
 #
 # One authority signs all of them and its key is not kept, so nothing in the
 # cluster can issue a further login. They are therefore made together: when a
@@ -99,6 +104,8 @@ if has "$CH_NS" "$SERVER"; then
       has "${spot%%:*}" "${spot#*:}" \
         || echo "  missing: Secret ${spot%%:*}/${spot#*:} with a client certificate of that authority for CN $user"
     done
+    has honey dx-server-tls \
+      || echo "  missing: Secret honey/dx-server-tls with a server certificate of that authority for dx-daemon"
     ensure_ch_secret
     exit 0
   fi
@@ -118,6 +125,7 @@ if has "$CH_NS" "$SERVER"; then
     spot=$(place "$user")
     has "${spot%%:*}" "${spot#*:}" || complete=false
   done
+  has honey dx-server-tls || complete=false
   if $complete \
     && kubectl -n "$CH_NS" get secret "$SERVER" -o jsonpath='{.data.tls\.crt}' | base64 -d \
     | openssl x509 -noout -checkend $((RENEW_DAYS * 86400)) >/dev/null 2>&1; then
@@ -152,12 +160,12 @@ keyUsage=digitalSignature
 extendedKeyUsage=clientAuth
 authorityKeyIdentifier=keyid
 EXT
-cat > dx.ext <<EXT
+cat > dx-server.ext <<EXT
 basicConstraints=CA:FALSE
 keyUsage=digitalSignature
-extendedKeyUsage=clientAuth,serverAuth
+extendedKeyUsage=serverAuth
 authorityKeyIdentifier=keyid
-subjectAltName=DNS:dx-daemon.honey.svc.$CLUSTER_DOMAIN,DNS:dx-daemon.honey.svc,DNS:localhost,IP:127.0.0.1
+subjectAltName=DNS:dx-daemon.honey.svc.$CLUSTER_DOMAIN,DNS:dx-daemon.honey.svc,DNS:dx-daemon.honey,DNS:dx-daemon,DNS:localhost,IP:127.0.0.1
 EXT
 
 key() { openssl ecparam -name prime256v1 -genkey -noout -out "$1"; }
@@ -172,10 +180,9 @@ leaf() { # name of the pair, CN, extensions
 }
 leaf server "$svc.$CH_NS.svc.$CLUSTER_DOMAIN" server.ext
 for user in $USERS; do
-  ext=client.ext
-  [ "$user" = dx_reader ] && ext=dx.ext
-  leaf "$user" "$user" "$ext"
+  leaf "$user" "$user" client.ext
 done
+leaf dx-server "dx-daemon.honey.svc.$CLUSTER_DOMAIN" dx-server.ext
 rm -f ca.key
 
 put() { # namespace, Secret, name of the pair
@@ -188,6 +195,7 @@ for user in $USERS; do
   spot=$(place "$user")
   put "${spot%%:*}" "${spot#*:}" "$user"
 done
+put honey dx-server-tls dx-server
 ensure_ch_secret
 if $renewal || ! $had_pl_tls; then
   restart_vizier_if_present
@@ -199,5 +207,6 @@ echo "ClickHouse certificates made for the server and $(echo $USERS | sed 's/ /,
 # follows. The export, dx and the Vizier read theirs at every connection.
 if $renewal; then
   kubectl -n "$CH_NS" delete pod -l "clickhouse.altinity.com/chi=$CHI" --ignore-not-found >/dev/null
+  kubectl -n honey get daemonset/dx-daemon >/dev/null 2>&1 && kubectl -n honey rollout restart daemonset/dx-daemon >/dev/null || true
   echo "ClickHouse restarted with the new certificate"
 fi

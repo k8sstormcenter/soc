@@ -82,8 +82,8 @@ spec:
         - {name: DX_CAPTURE_POLICY, value: "adaptive_base"}
         - {name: DX_RECEIVER_TLS, value: "1"}
         {{- if .Values.clickhouse.enabled }}
-        - {name: DX_RECEIVER_TLS_CERT, value: "/etc/ch-client/tls.crt"}
-        - {name: DX_RECEIVER_TLS_KEY, value: "/etc/ch-client/tls.key"}
+        - {name: DX_RECEIVER_TLS_CERT, value: "/etc/dx-server-tls/tls.crt"}
+        - {name: DX_RECEIVER_TLS_KEY, value: "/etc/dx-server-tls/tls.key"}
         {{- end }}
         - {name: AE_CONTROL_ADDR, value: "https://adaptive-export-control.pl.svc.{{ .Values.clusterDomain }}:9100"}
         - {name: DX_BENCH, value: "pemdirect"}
@@ -117,14 +117,18 @@ spec:
         volumeMounts:
         # Signing half of the direct alert stream keypair (tree/kubescape/ensure-direct-jwt.sh).
         - {name: alert-key, mountPath: /etc/dx/node-agent-direct-jwt, readOnly: true}
-        # The login to ClickHouse (ensure-tls.sh); also carries dx-daemon SANs (CA in pl/clickhouse-client-tls).
+        # Client certificate login to ClickHouse (CN=dx_reader, clientAuth only).
         - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
+        # Server certificate for :9099 P2 scrubber / findings endpoint (serverAuth only).
+        - {name: dx-server-tls, mountPath: /etc/dx-server-tls, readOnly: true}
         - {name: px-soc-token, mountPath: /var/run/secrets/px-soc, readOnly: true}
       volumes:
       - name: alert-key
         secret: {secretName: node-agent-direct-jwt}
       - name: ch-client
         secret: {secretName: dx-clickhouse-tls}
+      - name: dx-server-tls
+        secret: {secretName: dx-server-tls}
       - name: px-soc-token
         projected:
           sources:
