@@ -2,7 +2,7 @@
 # Install before the soc chart (docs/install-helm.md) with:
 #   --set deployKey=<your deploy key>
 # Runtime defaults (including BPF loop limit for kernels 6.10+) live in k8s/vizier/.
-version: 0.14.22-beta.2
+version: 0.14.22-beta.3
 # Keep cluster pinned to the chart's tested Vizier version instead of Cloud auto-update.
 disableAutoUpdate: true
 cloudAddr: soc.k8sstormcenter.com:443

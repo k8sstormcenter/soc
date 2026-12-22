@@ -1,0 +1,41 @@
+# CI overrides for single-node GitHub Actions K3s runner (external Vizier mode).
+pixie:
+  mode: external
+
+clickhouse:
+  resources:
+    requests:
+      memory: 1Gi
+    limits:
+      cpu: "3"
+      memory: 4Gi
+
+aedx:
+  dxDaemon:
+    resources:
+      limits:
+        memory: 2Gi
+
+bobAutoSBoB:
+  enabled: true
+  interval: 60s
+  maxDuration: 15m
+  schedule: "*/1 * * * *"
+
+bob-daemon:
+  nodeAgent:
+    config:
+      learningPeriod: 45s
+      updatePeriod: 30s
+      suggester:
+        enabled: true
+        mode: bundle
+        conservative: true
+        scope: all
+        delta:
+          enabled: true
+          expiry: 24h
+          argsLiteralCap: 3
+        peers:
+          enabled: true
+          crossNamespace: true

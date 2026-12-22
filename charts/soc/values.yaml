@@ -25,11 +25,12 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/vizier-pem_image
-      tag: 0.14.22-beta.2
-      digest: sha256:0327fc567ecb2aa6eff289a7df2661a436f56ee162c4cc52a8a52c98fa76fc33
+      tag: 0.14.22-beta.3
+      digest: sha256:8674642dd84321b8e7fbb94261040042a3faac18e0ad97af162674744b6eefde
     pullSecret: ""
     tableStoreLimitMB: 384
     bpfLoopLimit: 41
+    enableTLSTracing: false
     startupTracepointsConfigMap: ""
     resources:
       requests: {cpu: 100m, memory: 512Mi}
@@ -56,6 +57,9 @@ aedx:
       tag: 0.6.0-active-rc125-rc1
       digest: sha256:435cd57e694164289f09e852e49a08ec53eb5921b3b85f3b5aa21ec87249365e
     pullSecret: dx-pull
+    capturePolicy: "adaptive_base"
+    staticExclude: ""
+    staticWindowSeconds: 0
     resources:
       requests: {cpu: 50m, memory: 128Mi}
       limits: {cpu: "1", memory: 768Mi}

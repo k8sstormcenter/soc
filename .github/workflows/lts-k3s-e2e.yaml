@@ -71,9 +71,10 @@ jobs:
           helm repo add altinity https://helm.altinity.com
           helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
           helm dependency build charts/soc
-          helm lint charts/soc
-          helm template soc charts/soc -n honey --set pixie.mode=external > /tmp/soc-external.yaml
-          helm template soc charts/soc -n honey --set pixie.mode=standalone-pem > /tmp/soc-standalone-pem.yaml
+          helm lint charts/soc -f tests/e2e/values-ci-external.yaml
+          helm lint charts/soc -f tests/e2e/values-ci-standalone-pem.yaml
+          helm template soc charts/soc -n honey -f tests/e2e/values-ci-external.yaml > /tmp/soc-external.yaml
+          helm template soc charts/soc -n honey -f tests/e2e/values-ci-standalone-pem.yaml > /tmp/soc-standalone-pem.yaml
           test -s /tmp/soc-external.yaml
           test -s /tmp/soc-standalone-pem.yaml
 
@@ -108,15 +109,6 @@ jobs:
           sudo sysctl -w fs.inotify.max_user_instances=8192
           sudo sysctl -w fs.inotify.max_user_watches=524288
           ulimit -n 1048576 || true
-          # Unlink host Linux 7.0 headers (-fms-extensions breaks BCC Clang) so vizier-pem
-          # deterministically uses its Clang-compatible packaged headers + TaskStructResolver.
-          sudo rm -rf "/lib/modules/$(uname -r)/build" "/lib/modules/$(uname -r)/source" || true
-          if [ -f "/boot/config-$(uname -r)" ]; then
-            grep -q '^CONFIG_BASE_SMALL=' "/boot/config-$(uname -r)" || echo "CONFIG_BASE_SMALL=0" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
-            if grep -q '^CONFIG_PGTABLE_LEVELS=5$' "/boot/config-$(uname -r)" && ! grep -q '^CONFIG_X86_5LEVEL=' "/boot/config-$(uname -r)"; then
-              echo "CONFIG_X86_5LEVEL=y" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
-            fi
-          fi
           sudo mountpoint -q /sys/kernel/debug || sudo mount -t debugfs debugfs /sys/kernel/debug || true
           curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC="server --disable=traefik --secrets-encryption" sh -
           KCFG="${RUNNER_TEMP}/k3s.yaml"
@@ -152,11 +144,12 @@ jobs:
         if: ${{ inputs.pixie_mode != 'standalone-pem' }}
         run: |
           CHART_URL="https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v${PIXIE_OPERATOR_VERSION}/pixie-operator-chart-${PIXIE_OPERATOR_VERSION}.tgz"
+          CLUSTER_NAME="soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
           helm upgrade --install pixie "$CHART_URL" \
             -n pl \
             -f charts/pixie/values.yaml \
             --set customDeployKeySecret=pl-deploy-secrets \
-            --set clusterName="soc-ci-${GITHUB_RUN_ID}" \
+            --set clusterName="$CLUSTER_NAME" \
             --set pemMemoryRequest=2Gi \
             --set pemMemoryLimit=4Gi
           kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m
@@ -186,30 +179,14 @@ jobs:
           helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
           helm dependency build charts/soc
           MODE="${{ inputs.pixie_mode || 'external' }}"
+          VALUES_FILE="tests/e2e/values-ci-external.yaml"
+          if [ "$MODE" = "standalone-pem" ]; then VALUES_FILE="tests/e2e/values-ci-standalone-pem.yaml"; fi
           BOB_AUTO_IMG_ARGS=()
           if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
           if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
           if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
-          helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" \
-            --set bobAutoSBoB.enabled=true \
-            --set bobAutoSBoB.interval=60s \
-            --set bobAutoSBoB.maxDuration=15m \
-            --set 'bobAutoSBoB.schedule=*/1 * * * *' \
-            --set bob-daemon.nodeAgent.config.learningPeriod=45s \
-            --set bob-daemon.nodeAgent.config.updatePeriod=30s \
-            --set bob-daemon.nodeAgent.config.suggester.enabled=true \
-            --set bob-daemon.nodeAgent.config.suggester.mode=bundle \
-            --set bob-daemon.nodeAgent.config.suggester.conservative=true \
-            --set bob-daemon.nodeAgent.config.suggester.delta.enabled=true \
-            --set bob-daemon.nodeAgent.config.suggester.delta.expiry=24h \
-            --set bob-daemon.nodeAgent.config.suggester.delta.argsLiteralCap=3 \
-            --set bob-daemon.nodeAgent.config.suggester.peers.enabled=true \
-            --set bob-daemon.nodeAgent.config.suggester.peers.crossNamespace=true \
-            --set bob-daemon.nodeAgent.config.suggester.scope=all \
-            --set clickhouse.resources.requests.memory=1Gi \
-            --set clickhouse.resources.limits.memory=4Gi \
-            --set clickhouse.resources.limits.cpu=3 \
-            --set aedx.dxDaemon.resources.limits.memory=2Gi \
+          helm upgrade --install soc charts/soc -n honey \
+            -f "$VALUES_FILE" \
             "${BOB_AUTO_IMG_ARGS[@]}" \
             --wait --timeout 15m
           kubectl -n pl rollout status ds/vizier-pem --timeout=10m
@@ -231,8 +208,18 @@ jobs:
 
       - name: Wait for adaptive-export schema & dynamic tracepoints
         run: |
-          echo "Waiting 45s for adaptive-export to finish creating ClickHouse objects and dynamic bpftrace tracepoints..."
-          sleep 45
+          set -euo pipefail
+          echo "Polling ClickHouse forensic_db schema and dynamic bpftrace tracepoint registration..."
+          for i in $(seq 1 60); do
+            OBJ_CNT="$(kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "SELECT count() FROM system.tables WHERE database = 'forensic_db'" 2>/dev/null || echo 0)"
+            if [ "${OBJ_CNT:-0}" -ge 142 ] && kubectl -n pl logs ds/vizier-pem --tail=500 2>/dev/null | grep -q "process_forest"; then
+              echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and process_forest tracepoint"
+          exit 1
 
       - name: Fetch public dx/* PxL views
         run: |
@@ -242,11 +229,6 @@ jobs:
           else
             echo "Branch $PXL_VIEWS_REF unavailable; falling back to $PXL_VIEWS_FALLBACK_REF"
             git clone --depth 1 --branch "$PXL_VIEWS_FALLBACK_REF" "$PXL_VIEWS_REPO" /tmp/pixie-views
-          fi
-          if ! kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "EXISTS TABLE forensic_db.dx_topo__edges" 2>/dev/null | grep -qx 1; then
-            echo "adaptive-export predates dx_topo__edges; using pre-dx_topo__edges sbob_topology.pxl while keeping globalFuncs"
-            git -C /tmp/pixie-views checkout 596634f569b4e388d9cd576e54b580ca253c1680 -- src/pxl_scripts/dx/sbob_topology/sbob_topology.pxl || true
-            sed -i "s/dx_profiles__meta/dx_profiles__latest/g" /tmp/pixie-views/src/pxl_scripts/dx/shadow_sbob/shadow_sbob.pxl || true
           fi
           ls -la /tmp/pixie-views/src/pxl_scripts/dx/
 
@@ -285,31 +267,12 @@ jobs:
           RECON_BEFORE="$(count_reconciles)"
           snapshot_pods > /tmp/pods-before.txt
 
-          MODE="${{ inputs.pixie_mode || 'external' }}"
           BOB_AUTO_IMG_ARGS=()
           if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
           if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
           if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
-          helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" \
-            --set bobAutoSBoB.enabled=true \
-            --set bobAutoSBoB.interval=60s \
-            --set bobAutoSBoB.maxDuration=15m \
-            --set 'bobAutoSBoB.schedule=*/1 * * * *' \
-            --set bob-daemon.nodeAgent.config.learningPeriod=45s \
-            --set bob-daemon.nodeAgent.config.updatePeriod=30s \
-            --set bob-daemon.nodeAgent.config.suggester.enabled=true \
-            --set bob-daemon.nodeAgent.config.suggester.mode=bundle \
-            --set bob-daemon.nodeAgent.config.suggester.conservative=true \
-            --set bob-daemon.nodeAgent.config.suggester.delta.enabled=true \
-            --set bob-daemon.nodeAgent.config.suggester.delta.expiry=24h \
-            --set bob-daemon.nodeAgent.config.suggester.delta.argsLiteralCap=3 \
-            --set bob-daemon.nodeAgent.config.suggester.peers.enabled=true \
-            --set bob-daemon.nodeAgent.config.suggester.peers.crossNamespace=true \
-            --set bob-daemon.nodeAgent.config.suggester.scope=all \
-            --set clickhouse.resources.requests.memory=1Gi \
-            --set clickhouse.resources.limits.memory=4Gi \
-            --set clickhouse.resources.limits.cpu=3 \
-            --set aedx.dxDaemon.resources.limits.memory=2Gi \
+          helm upgrade --install soc charts/soc -n honey \
+            -f tests/e2e/values-ci-external.yaml \
             "${BOB_AUTO_IMG_ARGS[@]}" \
             --wait --timeout 10m
 
@@ -375,15 +338,6 @@ jobs:
           sudo sysctl -w fs.inotify.max_user_instances=8192
           sudo sysctl -w fs.inotify.max_user_watches=524288
           ulimit -n 1048576 || true
-          # Unlink host Linux 7.0 headers (-fms-extensions breaks BCC Clang) so vizier-pem
-          # deterministically uses its Clang-compatible packaged headers + TaskStructResolver.
-          sudo rm -rf "/lib/modules/$(uname -r)/build" "/lib/modules/$(uname -r)/source" || true
-          if [ -f "/boot/config-$(uname -r)" ]; then
-            grep -q '^CONFIG_BASE_SMALL=' "/boot/config-$(uname -r)" || echo "CONFIG_BASE_SMALL=0" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
-            if grep -q '^CONFIG_PGTABLE_LEVELS=5$' "/boot/config-$(uname -r)" && ! grep -q '^CONFIG_X86_5LEVEL=' "/boot/config-$(uname -r)"; then
-              echo "CONFIG_X86_5LEVEL=y" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
-            fi
-          fi
           sudo mountpoint -q /sys/kernel/debug || sudo mount -t debugfs debugfs /sys/kernel/debug || true
           curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC="server --disable=traefik --secrets-encryption" sh -
           KCFG="${RUNNER_TEMP}/k3s.yaml"
@@ -418,13 +372,8 @@ jobs:
           helm repo add altinity https://helm.altinity.com
           helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
           helm dependency build charts/soc
-          helm upgrade --install soc charts/soc -n honey --set pixie.mode=standalone-pem \
-            --set pixie.standalonePem.resources.requests.memory=1Gi \
-            --set pixie.standalonePem.resources.limits.memory=3Gi \
-            --set clickhouse.resources.requests.memory=1Gi \
-            --set clickhouse.resources.limits.memory=4Gi \
-            --set clickhouse.resources.limits.cpu=3 \
-            --set aedx.dxDaemon.resources.limits.memory=2Gi \
+          helm upgrade --install soc charts/soc -n honey \
+            -f tests/e2e/values-ci-standalone-pem.yaml \
             --wait --timeout 15m
           kubectl -n pl rollout status ds/vizier-pem --timeout=10m
           echo "Waiting for vizier-pem Stirling eBPF probes to reach running state..."
@@ -441,8 +390,18 @@ jobs:
 
       - name: Wait for adaptive-export schema & dynamic tracepoints
         run: |
-          echo "Waiting 45s for adaptive-export to finish creating ClickHouse objects and dynamic bpftrace tracepoints..."
-          sleep 45
+          set -euo pipefail
+          echo "Polling ClickHouse forensic_db schema and dynamic bpftrace tracepoint registration..."
+          for i in $(seq 1 60); do
+            OBJ_CNT="$(kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "SELECT count() FROM system.tables WHERE database = 'forensic_db'" 2>/dev/null || echo 0)"
+            if [ "${OBJ_CNT:-0}" -ge 142 ] && kubectl -n pl logs ds/vizier-pem --tail=500 2>/dev/null | grep -q "process_forest"; then
+              echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and process_forest tracepoint"
+          exit 1
 
       - name: Deploy Envoy Gateway v1.9.4 quickstart & generate HTTP/HTTPS/WebSocket traffic
         run: |
@@ -487,13 +446,8 @@ jobs:
 
           snapshot_pods > /tmp/pods-before.txt
 
-          helm upgrade --install soc charts/soc -n honey --set pixie.mode=standalone-pem \
-            --set pixie.standalonePem.resources.requests.memory=1Gi \
-            --set pixie.standalonePem.resources.limits.memory=3Gi \
-            --set clickhouse.resources.requests.memory=1Gi \
-            --set clickhouse.resources.limits.memory=4Gi \
-            --set clickhouse.resources.limits.cpu=3 \
-            --set aedx.dxDaemon.resources.limits.memory=2Gi \
+          helm upgrade --install soc charts/soc -n honey \
+            -f tests/e2e/values-ci-standalone-pem.yaml \
             --wait --timeout 10m
 
           snapshot_pods > /tmp/pods-after.txt

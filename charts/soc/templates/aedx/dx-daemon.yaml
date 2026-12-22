@@ -79,7 +79,13 @@ spec:
         - {name: NODE_NAME, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}
         - {name: HOST_IP, valueFrom: {fieldRef: {fieldPath: status.hostIP}}}
         - {name: POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
-        - {name: DX_CAPTURE_POLICY, value: "adaptive_base"}
+        - {name: DX_CAPTURE_POLICY, value: {{ .Values.aedx.dxDaemon.capturePolicy | default "adaptive_base" | quote }}}
+        {{- if .Values.aedx.dxDaemon.staticExclude }}
+        - {name: DX_STATIC_EXCLUDE, value: {{ if kindIs "slice" .Values.aedx.dxDaemon.staticExclude }}{{ join "," .Values.aedx.dxDaemon.staticExclude | quote }}{{ else }}{{ .Values.aedx.dxDaemon.staticExclude | quote }}{{ end }}}
+        {{- end }}
+        {{- if .Values.aedx.dxDaemon.staticWindowSeconds }}
+        - {name: DX_STATIC_WINDOW_S, value: {{ .Values.aedx.dxDaemon.staticWindowSeconds | quote }}}
+        {{- end }}
         - {name: DX_RECEIVER_TLS, value: "1"}
         {{- if .Values.clickhouse.enabled }}
         - {name: DX_RECEIVER_TLS_CERT, value: "/etc/dx-server-tls/tls.crt"}
