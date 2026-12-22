@@ -46,11 +46,12 @@ Optional startup tracepoints can be supplied via `--set pixie.standalonePem.star
 
 ## Option B: `external` (existing Vizier Operator)
 
-Install Pixie first using `charts/pixie/values.yaml` (runtime defaults including the BPF loop limit live in `k8s/vizier/`):
+Install Pixie first using `charts/pixie/values.yaml` (runtime defaults including the BPF loop limit live in `k8s/vizier/`).
+Prerelease `-alpha.*` / `-beta.*` operator tags publish `pixie-operator-chart-<ver>.tgz` to GitHub Releases (`helm_charts/operator/index.yaml` only indexes non-hyphenated tags):
 
 ```sh
-helm upgrade --install pixie pixie-operator-chart \
-  --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.3-alpha.4 \
+helm upgrade --install pixie \
+  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-alpha.4/pixie-operator-chart-0.2.3-alpha.4.tgz \
   -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey="$PIXIE_DEPLOY_KEY"
 kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m && \
   kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
