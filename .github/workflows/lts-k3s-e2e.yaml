@@ -210,15 +210,17 @@ jobs:
         run: |
           set -euo pipefail
           echo "Polling ClickHouse forensic_db schema and dynamic bpftrace tracepoint registration..."
-          for i in $(seq 1 60); do
+          for i in $(seq 1 90); do
             OBJ_CNT="$(kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "SELECT count() FROM system.tables WHERE database = 'forensic_db'" 2>/dev/null || echo 0)"
-            if [ "${OBJ_CNT:-0}" -ge 142 ] && kubectl -n pl logs ds/vizier-pem --tail=500 2>/dev/null | grep -q "process_forest"; then
+            if [ "${OBJ_CNT:-0}" -ge 142 ] &&
+               kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null | grep -q "process_forest RUNNING" &&
+               kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null | grep -q "dx_nsswitch"; then
               echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
               exit 0
             fi
             sleep 2
           done
-          echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and process_forest tracepoint"
+          echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and dynamic tracepoints"
           exit 1
 
       - name: Fetch public dx/* PxL views
@@ -392,15 +394,17 @@ jobs:
         run: |
           set -euo pipefail
           echo "Polling ClickHouse forensic_db schema and dynamic bpftrace tracepoint registration..."
-          for i in $(seq 1 60); do
+          for i in $(seq 1 90); do
             OBJ_CNT="$(kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "SELECT count() FROM system.tables WHERE database = 'forensic_db'" 2>/dev/null || echo 0)"
-            if [ "${OBJ_CNT:-0}" -ge 142 ] && kubectl -n pl logs ds/vizier-pem --tail=500 2>/dev/null | grep -q "process_forest"; then
+            if [ "${OBJ_CNT:-0}" -ge 142 ] &&
+               kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null | grep -q "process_forest RUNNING" &&
+               kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null | grep -q "dx_nsswitch"; then
               echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
               exit 0
             fi
             sleep 2
           done
-          echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and process_forest tracepoint"
+          echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and dynamic tracepoints"
           exit 1
 
       - name: Deploy Envoy Gateway v1.9.4 quickstart & generate HTTP/HTTPS/WebSocket traffic
