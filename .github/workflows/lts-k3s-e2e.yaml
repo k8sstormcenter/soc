@@ -1,0 +1,256 @@
+name: LTS K3s E2E Installer
+
+on:
+  pull_request:
+    branches: [lts]
+  workflow_dispatch:
+    inputs:
+      pixie_mode:
+        description: "Installer mode to test (external or standalone-pem)"
+        required: false
+        default: "external"
+        type: choice
+        options: [external, standalone-pem]
+
+concurrency:
+  group: lts-k3s-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIXIE_OPERATOR_VERSION: "0.2.3-beta.1"
+  PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
+  PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
+  PXL_VIEWS_REF: "fix/pxl-sbob-clickhouse-column-projection"
+  PXL_VIEWS_FALLBACK_REF: "channel/beta"
+
+jobs:
+  helm-lint-and-template:
+    name: Helm Lint, Template & E2E Vet
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout soc
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: tests/e2e/go.sum
+
+      - name: Check ClickHouse helper shell syntax
+        run: |
+          for f in charts/soc/files/clickhouse/*.sh; do
+            echo "Checking $f"
+            sh -n "$f"
+          done
+
+      - name: Build chart dependencies and render both modes
+        run: |
+          helm repo add altinity https://helm.altinity.com
+          helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
+          helm dependency build charts/soc
+          helm lint charts/soc
+          helm template soc charts/soc -n honey --set pixie.mode=external > /tmp/soc-external.yaml
+          helm template soc charts/soc -n honey --set pixie.mode=standalone-pem > /tmp/soc-standalone-pem.yaml
+          test -s /tmp/soc-external.yaml
+          test -s /tmp/soc-standalone-pem.yaml
+
+      - name: Vet E2E Go test suite
+        working-directory: tests/e2e
+        run: go vet ./...
+
+  k3s-e2e-external:
+    name: K3s E2E (All Tables, ClickHouse Objects & dx Views)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: helm-lint-and-template
+    env:
+      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    steps:
+      - name: Verify required secrets are configured
+        env:
+          ENTLEIN_PULL_TOKEN: ${{ secrets.ENTLEIN_PULL_TOKEN }}
+          TANZEEE_PULL_TOKEN: ${{ secrets.TANZEEE_PULL_TOKEN }}
+          PIXIE_DEPLOY_KEY: ${{ secrets.PIXIE_DEPLOY_KEY }}
+          PIXIE_API_KEY: ${{ secrets.PIXIE_API_KEY }}
+        run: |
+          set +x
+          missing=""
+          for name in ENTLEIN_PULL_TOKEN TANZEEE_PULL_TOKEN PIXIE_DEPLOY_KEY PIXIE_API_KEY; do
+            eval "val=\${$name:-}"
+            if [ -z "$val" ]; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required repository secrets:$missing. Configure ENTLEIN_PULL_TOKEN, TANZEEE_PULL_TOKEN, PIXIE_DEPLOY_KEY, and PIXIE_API_KEY before merging to lts."
+            exit 1
+          fi
+
+      - name: Checkout soc
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: tests/e2e/go.sum
+
+      - name: Tune host limits and install K3s
+        run: |
+          sudo sysctl -w fs.inotify.max_user_instances=8192
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+          ulimit -n 1048576 || true
+          curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --disable=traefik --write-kubeconfig-mode=644" sh -
+          kubectl wait --for=condition=Ready node --all --timeout=180s
+          kubectl get nodes -o wide
+
+      - name: Create namespaces and image pull secrets
+        env:
+          ENTLEIN_PULL_TOKEN: ${{ secrets.ENTLEIN_PULL_TOKEN }}
+          TANZEEE_PULL_TOKEN: ${{ secrets.TANZEEE_PULL_TOKEN }}
+        run: |
+          set +x
+          kubectl create namespace honey --dry-run=client -o yaml | kubectl apply -f -
+          kubectl create namespace pl --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n honey create secret docker-registry duckling-pull \
+            --docker-server=https://index.docker.io/v1/ \
+            --docker-username=entlein \
+            --docker-password="$ENTLEIN_PULL_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n honey create secret docker-registry dx-pull \
+            --docker-server=https://index.docker.io/v1/ \
+            --docker-username=tanzeee \
+            --docker-password="$TANZEEE_PULL_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n pl create secret docker-registry adaptive-export-pull \
+            --docker-server=https://index.docker.io/v1/ \
+            --docker-username=tanzeee \
+            --docker-password="$TANZEEE_PULL_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Install Pixie Vizier Operator (external mode)
+        if: ${{ inputs.pixie_mode != 'standalone-pem' }}
+        env:
+          PIXIE_DEPLOY_KEY: ${{ secrets.PIXIE_DEPLOY_KEY }}
+          PIXIE_API_KEY: ${{ secrets.PIXIE_API_KEY }}
+        run: |
+          set +x
+          CHART_URL="https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v${PIXIE_OPERATOR_VERSION}/pixie-operator-chart-${PIXIE_OPERATOR_VERSION}.tgz"
+          helm upgrade --install pixie "$CHART_URL" \
+            -n pl --create-namespace \
+            -f charts/pixie/values.yaml \
+            --set deployKey="$PIXIE_DEPLOY_KEY" \
+            --set clusterName="soc-ci-${GITHUB_RUN_ID}"
+          kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m
+          kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
+          PX_CLUSTER_ID="$(kubectl -n pl get secret pl-cluster-secrets -o jsonpath='{.data.cluster-id}' | base64 -d)"
+          if [ -z "$PX_CLUSTER_ID" ]; then
+            echo "::error::Failed to read cluster-id from pl/pl-cluster-secrets"
+            exit 1
+          fi
+          echo "PX_CLUSTER_ID=$PX_CLUSTER_ID" >> "$GITHUB_ENV"
+          kubectl -n pl create secret generic pl-adaptive-export-secrets \
+            --from-literal=pixie-api-key="$PIXIE_API_KEY" \
+            --from-literal=clickhouse-dsn=ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Install soc Helm chart
+        run: |
+          helm repo add altinity https://helm.altinity.com
+          helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
+          helm dependency build charts/soc
+          MODE="${{ inputs.pixie_mode || 'external' }}"
+          helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" --wait --timeout 15m
+          if [ "$MODE" = "standalone-pem" ]; then
+            kubectl -n pl rollout status ds/vizier-pem --timeout=10m
+          fi
+          kubectl -n pl rollout status ds/adaptive-export --timeout=10m
+          kubectl -n honey rollout status ds/bob-daemon --timeout=10m
+          kubectl -n honey rollout status ds/dx-daemon --timeout=10m
+
+      - name: Wait for adaptive-export schema & dynamic tracepoints
+        run: |
+          echo "Waiting 45s for adaptive-export to finish creating ClickHouse objects and dynamic bpftrace tracepoints..."
+          sleep 45
+
+      - name: Fetch public dx/* PxL views
+        run: |
+          rm -rf /tmp/pixie-views
+          if git clone --depth 1 --branch "$PXL_VIEWS_REF" "$PXL_VIEWS_REPO" /tmp/pixie-views; then
+            echo "Cloned $PXL_VIEWS_REPO @ $PXL_VIEWS_REF"
+          else
+            echo "Branch $PXL_VIEWS_REF unavailable; falling back to $PXL_VIEWS_FALLBACK_REF"
+            git clone --depth 1 --branch "$PXL_VIEWS_FALLBACK_REF" "$PXL_VIEWS_REPO" /tmp/pixie-views
+          fi
+          ls -la /tmp/pixie-views/src/pxl_scripts/dx/
+
+      - name: Run full E2E verification suite
+        env:
+          PX_API_KEY: ${{ secrets.PIXIE_API_KEY }}
+          PX_CLOUD_ADDR: ${{ env.PX_CLOUD_ADDR }}
+          PXL_DX_VIEWS_DIR: /tmp/pixie-views/src/pxl_scripts/dx
+        run: |
+          set +x
+          cd tests/e2e
+          go test -v -timeout 20m ./...
+
+      - name: Verify idempotent second helm upgrade (zero restarts & zero spurious reconciles)
+        if: ${{ inputs.pixie_mode != 'standalone-pem' }}
+        run: |
+          set -euo pipefail
+          count_reconciles() {
+            kubectl -n pl logs deploy/vizier-operator --all-containers=true 2>/dev/null | grep -c "Reconciling Vizier" || true
+          }
+          snapshot_pods() {
+            kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} uid={.metadata.uid} restarts={range .status.containerStatuses[*]}{.name}:{.restartCount},{end}{"\n"}{end}' | sort
+          }
+
+          RECON_BEFORE="$(count_reconciles)"
+          snapshot_pods > /tmp/pods-before.txt
+
+          MODE="${{ inputs.pixie_mode || 'external' }}"
+          helm upgrade --install soc charts/soc -n honey --set pixie.mode="$MODE" --wait --timeout 10m
+
+          RECON_AFTER="$(count_reconciles)"
+          snapshot_pods > /tmp/pods-after.txt
+
+          echo "Operator 'Reconciling Vizier' count: before=${RECON_BEFORE} after=${RECON_AFTER}"
+          if [ "$RECON_AFTER" -ne "$RECON_BEFORE" ]; then
+            echo "::error::Spurious operator reconciles detected: ${RECON_BEFORE} -> ${RECON_AFTER}"
+            exit 1
+          fi
+          if ! diff -u /tmp/pods-before.txt /tmp/pods-after.txt; then
+            echo "::error::Pod UIDs or restart counts changed during unchanged second helm upgrade!"
+            exit 1
+          fi
+          echo "Idempotent upgrade verified: identical pod UIDs, 0 restarts, +0 spurious reconciles."
+
+      - name: Diagnostics and cleanup
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "failure" ]; then
+            echo "=== Pod statuses ==="
+            kubectl get pods -A -o wide || true
+            echo "=== pl events ==="
+            kubectl -n pl get events --sort-by=.lastTimestamp | tail -n 50 || true
+            echo "=== honey events ==="
+            kubectl -n honey get events --sort-by=.lastTimestamp | tail -n 50 || true
+            echo "=== clickhouse events ==="
+            kubectl -n clickhouse get events --sort-by=.lastTimestamp | tail -n 50 || true
+            echo "=== adaptive-export tail ==="
+            kubectl -n pl logs ds/adaptive-export --all-containers=true --tail=200 || true
+            echo "=== dx-daemon tail ==="
+            kubectl -n honey logs ds/dx-daemon --all-containers=true --tail=200 || true
+          fi
+          kubectl -n pl delete vizier pixie --timeout=2m || true
