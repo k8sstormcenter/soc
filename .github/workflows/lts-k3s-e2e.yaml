@@ -208,13 +208,14 @@ jobs:
 
       - name: Wait for adaptive-export schema & dynamic tracepoints
         run: |
-          set -euo pipefail
           echo "Polling ClickHouse forensic_db schema and dynamic bpftrace tracepoint registration..."
           for i in $(seq 1 90); do
             OBJ_CNT="$(kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "SELECT count() FROM system.tables WHERE database = 'forensic_db'" 2>/dev/null || echo 0)"
+            DX_LOGS="$(kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null || true)"
+            AE_LOGS="$(kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null || true)"
             if [ "${OBJ_CNT:-0}" -ge 142 ] &&
-               kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null | grep -q "process_forest RUNNING" &&
-               kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null | grep -q "dx_nsswitch"; then
+               printf '%s' "$DX_LOGS" | grep "process_forest RUNNING" >/dev/null &&
+               printf '%s' "$AE_LOGS" | grep "dx_nsswitch" >/dev/null; then
               echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
               exit 0
             fi
@@ -392,13 +393,14 @@ jobs:
 
       - name: Wait for adaptive-export schema & dynamic tracepoints
         run: |
-          set -euo pipefail
           echo "Polling ClickHouse forensic_db schema and dynamic bpftrace tracepoint registration..."
           for i in $(seq 1 90); do
             OBJ_CNT="$(kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "SELECT count() FROM system.tables WHERE database = 'forensic_db'" 2>/dev/null || echo 0)"
+            DX_LOGS="$(kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null || true)"
+            AE_LOGS="$(kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null || true)"
             if [ "${OBJ_CNT:-0}" -ge 142 ] &&
-               kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null | grep -q "process_forest RUNNING" &&
-               kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null | grep -q "dx_nsswitch"; then
+               printf '%s' "$DX_LOGS" | grep "process_forest RUNNING" >/dev/null &&
+               printf '%s' "$AE_LOGS" | grep "dx_nsswitch" >/dev/null; then
               echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
               exit 0
             fi
