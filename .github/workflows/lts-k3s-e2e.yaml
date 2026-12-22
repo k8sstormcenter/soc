@@ -42,7 +42,7 @@ env:
 jobs:
   helm-lint-and-template:
     name: Helm Lint, Template & E2E Vet
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout soc
         uses: actions/checkout@v4
@@ -83,7 +83,7 @@ jobs:
 
   k3s-e2e-external:
     name: K3s E2E (All Tables, ClickHouse Objects & dx Views)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: helm-lint-and-template
     steps:
@@ -123,6 +123,8 @@ jobs:
             sleep 2
           done
           KUBECONFIG="$KCFG" kubectl wait --for=condition=Ready node --all --timeout=180s
+          KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/coredns --timeout=120s
+          KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/local-path-provisioner --timeout=120s
           KUBECONFIG="$KCFG" kubectl get nodes -o wide
 
       - name: Seed namespaces and cluster secrets
@@ -198,9 +200,19 @@ jobs:
             --set aedx.dxDaemon.resources.limits.memory=2Gi \
             "${BOB_AUTO_IMG_ARGS[@]}" \
             --wait --timeout 15m
-          if [ "$MODE" = "standalone-pem" ]; then
-            kubectl -n pl rollout status ds/vizier-pem --timeout=10m
+          kubectl -n pl rollout status ds/vizier-pem --timeout=10m
+          if [ "$MODE" = "external" ]; then
+            kubectl -n pl rollout status deploy/kelvin --timeout=10m
+            kubectl -n pl rollout status deploy/vizier-query-broker --timeout=10m
           fi
+          echo "Waiting for vizier-pem Stirling eBPF probes to reach running state after TLS wiring..."
+          for i in $(seq 1 90); do
+            if kubectl -n pl logs ds/vizier-pem --tail=300 2>/dev/null | grep -q "Stirling is running."; then
+              echo "Stirling is running."
+              break
+            fi
+            sleep 2
+          done
           kubectl -n pl rollout status ds/adaptive-export --timeout=10m
           kubectl -n honey rollout status ds/bob-daemon --timeout=10m
           kubectl -n honey rollout status ds/dx-daemon --timeout=10m
@@ -213,13 +225,13 @@ jobs:
       - name: Fetch public dx/* PxL views
         run: |
           rm -rf /tmp/pixie-views
-          if git clone --depth 10 --branch "$PXL_VIEWS_REF" "$PXL_VIEWS_REPO" /tmp/pixie-views; then
+          if git clone --depth 50 --branch "$PXL_VIEWS_REF" "$PXL_VIEWS_REPO" /tmp/pixie-views; then
             echo "Cloned $PXL_VIEWS_REPO @ $PXL_VIEWS_REF"
           else
             echo "Branch $PXL_VIEWS_REF unavailable; falling back to $PXL_VIEWS_FALLBACK_REF"
             git clone --depth 1 --branch "$PXL_VIEWS_FALLBACK_REF" "$PXL_VIEWS_REPO" /tmp/pixie-views
           fi
-          if ! kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- test -f /var/lib/clickhouse/metadata/forensic_db/dx_topo__edges.sql 2>/dev/null; then
+          if ! kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "EXISTS TABLE forensic_db.dx_topo__edges" 2>/dev/null | grep -qx 1; then
             echo "adaptive-export predates dx_topo__edges; using pre-dx_topo__edges sbob_topology.pxl while keeping globalFuncs"
             git -C /tmp/pixie-views checkout 596634f569b4e388d9cd576e54b580ca253c1680 -- src/pxl_scripts/dx/sbob_topology/sbob_topology.pxl || true
             sed -i "s/dx_profiles__meta/dx_profiles__latest/g" /tmp/pixie-views/src/pxl_scripts/dx/shadow_sbob/shadow_sbob.pxl || true
@@ -315,6 +327,8 @@ jobs:
             kubectl -n honey get events --sort-by=.lastTimestamp | tail -n 50 || true
             echo "=== clickhouse events ==="
             kubectl -n clickhouse get events --sort-by=.lastTimestamp | tail -n 50 || true
+            echo "=== vizier-pem tail ==="
+            kubectl -n pl logs ds/vizier-pem --all-containers=true --tail=200 || true
             echo "=== adaptive-export tail ==="
             kubectl -n pl logs ds/adaptive-export --all-containers=true --tail=200 || true
             echo "=== dx-daemon tail ==="
@@ -324,7 +338,7 @@ jobs:
 
   k3s-e2e-standalone-pem:
     name: K3s E2E (Standalone PEM Direct :50305 & ClickHouse)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     needs: helm-lint-and-template
     steps:
@@ -364,6 +378,8 @@ jobs:
             sleep 2
           done
           KUBECONFIG="$KCFG" kubectl wait --for=condition=Ready node --all --timeout=180s
+          KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/coredns --timeout=120s
+          KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/local-path-provisioner --timeout=120s
           KUBECONFIG="$KCFG" kubectl get nodes -o wide
 
       - name: Seed namespaces and cluster secrets

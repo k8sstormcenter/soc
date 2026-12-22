@@ -492,6 +492,11 @@ func TestAllClickHouseObjects(t *testing.T) {
 			t.Run(o.Name, func(t *testing.T) {
 				pxl := fmt.Sprintf("import px; px.display(px.DataFrame('%s', clickhouse_dsn='%s', start_time='-5m').head(1))", o.Name, dsn)
 				rowsMap, _, dur, err := execPxL(vz, pxl, 60*time.Second)
+				if err != nil && (strings.Contains(err.Error(), "DeadlineExceeded") || strings.Contains(err.Error(), "Unavailable")) {
+					t.Logf("RETRY carnot [%s] %s after transient err: %v", o.Engine, o.Name, err)
+					time.Sleep(2 * time.Second)
+					rowsMap, _, dur, err = execPxL(vz, pxl, 60*time.Second)
+				}
 				if err != nil {
 					fail++
 					t.Fatalf("FAIL carnot [%s] %s dur=%s err=%v", o.Engine, o.Name, dur.Round(time.Millisecond), err)
@@ -514,25 +519,62 @@ func TestAllPixieTables(t *testing.T) {
 	}
 	vz := getVizierClient(t)
 
-	tablesOut, _, dur, err := execPxL(vz, "import px; px.display(px.GetTables())", 30*time.Second)
-	if err != nil {
-		t.Fatalf("px.GetTables() failed after %s: %v", dur.Round(time.Millisecond), err)
+	var (
+		registered []string
+		regSet     map[string]bool
+		dur        time.Duration
+		err        error
+	)
+	for attempt := 1; attempt <= 12; attempt++ {
+		var tablesOut map[string][][]string
+		tablesOut, _, dur, err = execPxL(vz, "import px; px.display(px.GetTables())", 30*time.Second)
+		if err != nil {
+			t.Fatalf("px.GetTables() failed on attempt %d after %s: %v", attempt, dur.Round(time.Millisecond), err)
+		}
+		registered = nil
+		regSet = make(map[string]bool)
+		for _, rows := range tablesOut {
+			for _, row := range rows {
+				if len(row) > 0 && row[0] != "" {
+					name := row[0]
+					if !regSet[name] {
+						regSet[name] = true
+						registered = append(registered, name)
+					}
+				}
+			}
+		}
+		sort.Strings(registered)
+		if regSet["http_events"] {
+			break
+		}
+		if attempt < 12 {
+			t.Logf("px.GetTables() attempt %d/12 missing http_events (%d tables); retrying in 5s...", attempt, len(registered))
+			time.Sleep(5 * time.Second)
+		}
 	}
-	var registered []string
-	regSet := make(map[string]bool)
-	for _, rows := range tablesOut {
-		for _, row := range rows {
-			if len(row) > 0 && row[0] != "" {
-				name := row[0]
-				if !regSet[name] {
-					regSet[name] = true
-					registered = append(registered, name)
+	t.Logf("px.GetTables() returned %d tables in %s: %s", len(registered), dur.Round(time.Millisecond), strings.Join(registered, ", "))
+
+	missingMandatory := false
+	for _, name := range mandatoryPixieTables {
+		if !regSet[name] {
+			missingMandatory = true
+			break
+		}
+	}
+	if missingMandatory && regSet["stirling_error"] {
+		seOut, _, seDur, seErr := execPxL(vz, "import px; px.display(px.DataFrame('stirling_error'))", 30*time.Second)
+		if seErr != nil {
+			t.Logf("failed to query stirling_error for diagnostics after %s: %v", seDur.Round(time.Millisecond), seErr)
+		} else {
+			for tblName, rows := range seOut {
+				t.Logf("stirling_error diagnostics (%s): %d row(s)", tblName, len(rows))
+				for _, row := range rows {
+					t.Logf("  stirling_error: %s", strings.Join(row, " | "))
 				}
 			}
 		}
 	}
-	sort.Strings(registered)
-	t.Logf("px.GetTables() returned %d tables in %s: %s", len(registered), dur.Round(time.Millisecond), strings.Join(registered, ", "))
 
 	t.Run("mandatory_tables_present", func(t *testing.T) {
 		for _, name := range mandatoryPixieTables {
