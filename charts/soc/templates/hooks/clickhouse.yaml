@@ -8,7 +8,9 @@
     (dict "apiGroups" (list "clickhouse.altinity.com") "resources" (list "clickhouseinstallations") "verbs" (list "get"))
     (dict "apiGroups" (list "clickhouse-keeper.altinity.com") "resources" (list "clickhousekeeperinstallations") "verbs" (list "get")))
   "pl" (list
-    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "update" "patch")))
+    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "update" "patch"))
+    (dict "apiGroups" (list "apps") "resources" (list "daemonsets") "resourceNames" (list "vizier-pem") "verbs" (list "get" "patch"))
+    (dict "apiGroups" (list "apps") "resources" (list "deployments") "resourceNames" (list "kelvin" "vizier-query-broker") "verbs" (list "get" "patch")))
   "honey" (list
     (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch"))) }}
 {{- range $ns := list "clickhouse" "pl" "honey" }}

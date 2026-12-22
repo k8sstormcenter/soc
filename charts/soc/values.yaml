@@ -2,11 +2,11 @@ clickhouse:
   enabled: true
   resources:
     requests:
-      memory: 2Gi
-      cpu: "1"
+      memory: 512Mi
+      cpu: 250m
     limits:
-      memory: 6Gi
-      cpu: "3"
+      memory: 1536Mi
+      cpu: "1"
   tls:
     # Validity of the ClickHouse certificates, and how many days before the end
     # they are made anew (pre-upgrade).
@@ -57,8 +57,8 @@ aedx:
       digest: sha256:55da28a59252d5a1dbab4fbccee11d627d1d97acca9f7f02a62886c839059c84
     pullSecret: dx-pull
     resources:
-      requests: {cpu: 50m, memory: 1Gi}
-      limits: {cpu: "2", memory: 3Gi}
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: "1", memory: 768Mi}
 
 clusterDomain: cluster.local
 

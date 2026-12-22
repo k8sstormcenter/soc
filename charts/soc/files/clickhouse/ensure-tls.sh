@@ -69,10 +69,23 @@ for line in $PLACES; do
 done
 
 has() { kubectl -n "$1" get secret "$2" >/dev/null 2>&1; }
+had_pl_tls=false
+has pl clickhouse-client-tls && had_pl_tls=true
+had_pl_ch_secret=false
+has pl pl-clickhouse-secrets && had_pl_ch_secret=true
+restart_vizier_if_present() {
+  for wl in daemonset/vizier-pem deployment/kelvin deployment/vizier-query-broker; do
+    kubectl -n pl get "$wl" >/dev/null 2>&1 && kubectl -n pl rollout restart "$wl" >/dev/null || true
+  done
+}
 ensure_ch_secret() {
   kubectl -n pl create secret generic pl-clickhouse-secrets \
     --from-literal=clickhouse-dsn="clickhouse://forensic_analyst@clickhouse-$CHI.$CH_NS.svc.$CLUSTER_DOMAIN:9440/forensic_db" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  if ! $had_pl_ch_secret; then
+    had_pl_ch_secret=true
+    restart_vizier_if_present
+  fi
 }
 
 OWN="CN=$CHI certificates"
@@ -176,6 +189,9 @@ for user in $USERS; do
   put "${spot%%:*}" "${spot#*:}" "$user"
 done
 ensure_ch_secret
+if $renewal || ! $had_pl_tls; then
+  restart_vizier_if_present
+fi
 echo "ClickHouse certificates made for the server and $(echo $USERS | sed 's/ /, /g'), valid until $(openssl x509 -in server.crt -noout -enddate | cut -d= -f2)"
 
 # The server reads its certificate only at a start. On a first run there is
