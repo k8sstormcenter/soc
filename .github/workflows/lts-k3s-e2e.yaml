@@ -111,8 +111,11 @@ jobs:
           # Unlink host Linux 7.0 headers (-fms-extensions breaks BCC Clang) so vizier-pem
           # deterministically uses its Clang-compatible packaged headers + TaskStructResolver.
           sudo rm -rf "/lib/modules/$(uname -r)/build" "/lib/modules/$(uname -r)/source" || true
-          if [ -f "/boot/config-$(uname -r)" ] && ! grep -q '^CONFIG_BASE_SMALL=' "/boot/config-$(uname -r)"; then
-            echo "CONFIG_BASE_SMALL=0" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
+          if [ -f "/boot/config-$(uname -r)" ]; then
+            grep -q '^CONFIG_BASE_SMALL=' "/boot/config-$(uname -r)" || echo "CONFIG_BASE_SMALL=0" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
+            if grep -q '^CONFIG_PGTABLE_LEVELS=5$' "/boot/config-$(uname -r)" && ! grep -q '^CONFIG_X86_5LEVEL=' "/boot/config-$(uname -r)"; then
+              echo "CONFIG_X86_5LEVEL=y" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
+            fi
           fi
           sudo mountpoint -q /sys/kernel/debug || sudo mount -t debugfs debugfs /sys/kernel/debug || true
           curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC="server --disable=traefik --secrets-encryption" sh -
@@ -375,8 +378,11 @@ jobs:
           # Unlink host Linux 7.0 headers (-fms-extensions breaks BCC Clang) so vizier-pem
           # deterministically uses its Clang-compatible packaged headers + TaskStructResolver.
           sudo rm -rf "/lib/modules/$(uname -r)/build" "/lib/modules/$(uname -r)/source" || true
-          if [ -f "/boot/config-$(uname -r)" ] && ! grep -q '^CONFIG_BASE_SMALL=' "/boot/config-$(uname -r)"; then
-            echo "CONFIG_BASE_SMALL=0" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
+          if [ -f "/boot/config-$(uname -r)" ]; then
+            grep -q '^CONFIG_BASE_SMALL=' "/boot/config-$(uname -r)" || echo "CONFIG_BASE_SMALL=0" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
+            if grep -q '^CONFIG_PGTABLE_LEVELS=5$' "/boot/config-$(uname -r)" && ! grep -q '^CONFIG_X86_5LEVEL=' "/boot/config-$(uname -r)"; then
+              echo "CONFIG_X86_5LEVEL=y" | sudo tee -a "/boot/config-$(uname -r)" >/dev/null
+            fi
           fi
           sudo mountpoint -q /sys/kernel/debug || sudo mount -t debugfs debugfs /sys/kernel/debug || true
           curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC="server --disable=traefik --secrets-encryption" sh -
