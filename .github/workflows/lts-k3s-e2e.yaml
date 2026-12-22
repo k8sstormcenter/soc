@@ -42,7 +42,7 @@ env:
 jobs:
   helm-lint-and-template:
     name: Helm Lint, Template & E2E Vet
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout soc
         uses: actions/checkout@v4
@@ -84,7 +84,7 @@ jobs:
 
   k3s-e2e-external:
     name: K3s E2E (All Tables, ClickHouse Objects & dx Views)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     needs: helm-lint-and-template
     steps:
@@ -315,7 +315,7 @@ jobs:
 
   k3s-e2e-standalone-pem:
     name: K3s E2E (Standalone PEM Direct :50305 & ClickHouse)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     needs: helm-lint-and-template
     steps:
