@@ -69,6 +69,11 @@ for line in $PLACES; do
 done
 
 has() { kubectl -n "$1" get secret "$2" >/dev/null 2>&1; }
+ensure_ch_secret() {
+  kubectl -n pl create secret generic pl-clickhouse-secrets \
+    --from-literal=clickhouse-dsn="clickhouse://forensic_analyst@clickhouse-$CHI.$CH_NS.svc.$CLUSTER_DOMAIN:9440/forensic_db" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+}
 
 OWN="CN=$CHI certificates"
 if has "$CH_NS" "$SERVER"; then
@@ -81,6 +86,7 @@ if has "$CH_NS" "$SERVER"; then
       has "${spot%%:*}" "${spot#*:}" \
         || echo "  missing: Secret ${spot%%:*}/${spot#*:} with a client certificate of that authority for CN $user"
     done
+    ensure_ch_secret
     exit 0
   fi
 fi
@@ -102,6 +108,7 @@ if has "$CH_NS" "$SERVER"; then
   if $complete \
     && kubectl -n "$CH_NS" get secret "$SERVER" -o jsonpath='{.data.tls\.crt}' | base64 -d \
     | openssl x509 -noout -checkend $((RENEW_DAYS * 86400)) >/dev/null 2>&1; then
+    ensure_ch_secret
     exit 0
   fi
   echo "ClickHouse certificates: one is missing or ends within $RENEW_DAYS days, making all anew"
@@ -168,6 +175,7 @@ for user in $USERS; do
   spot=$(place "$user")
   put "${spot%%:*}" "${spot#*:}" "$user"
 done
+ensure_ch_secret
 echo "ClickHouse certificates made for the server and $(echo $USERS | sed 's/ /, /g'), valid until $(openssl x509 -in server.crt -noout -enddate | cut -d= -f2)"
 
 # The server reads its certificate only at a start. On a first run there is

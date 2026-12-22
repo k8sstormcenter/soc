@@ -85,7 +85,7 @@ spec:
         - {name: DX_RECEIVER_TLS_CERT, value: "/etc/ch-client/tls.crt"}
         - {name: DX_RECEIVER_TLS_KEY, value: "/etc/ch-client/tls.key"}
         {{- end }}
-        - {name: AE_CONTROL_ADDR, value: "https://adaptive-export-control.pl.svc.cluster.local:9100"}
+        - {name: AE_CONTROL_ADDR, value: "https://adaptive-export-control.pl.svc.{{ .Values.clusterDomain }}:9100"}
         - {name: DX_BENCH, value: "pemdirect"}
         - {name: DX_PEM_ADDR, value: "$(HOST_IP):50305"}
         - {name: DX_PEM_DIRECT_ADDR, value: "$(HOST_IP):50305"}
@@ -97,7 +97,7 @@ spec:
         - {name: DX_VIZIER_DIRECT_ADDR, value: "$(HOST_IP):50305"}
         - {name: PX_CLUSTER_ID, value: "standalone-pem"}
         {{- else }}
-        - {name: DX_VIZIER_DIRECT_ADDR, value: "vizier-query-broker-svc.pl.svc.cluster.local:50300"}
+        - {name: DX_VIZIER_DIRECT_ADDR, value: "vizier-query-broker-svc.pl.svc.{{ .Values.clusterDomain }}:50300"}
         {{- end }}
         - {name: PX_DISABLE_TLS, value: "1"}
         - {name: DX_PX_TIMEOUT_S, value: "90"}
@@ -108,7 +108,7 @@ spec:
         - {name: DX_NARROW_WINDOW_BEFORE_MS, value: "150"}
         - {name: DX_NARROW_WINDOW_AFTER_MS, value: "150"}
         # Read login to ClickHouse: the certificate below names the user.
-        - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8443/forensic_db"}
+        - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:8443/forensic_db"}
         readinessProbe:
           httpGet: {path: /healthz, port: 9099, scheme: HTTPS}
           initialDelaySeconds: 3

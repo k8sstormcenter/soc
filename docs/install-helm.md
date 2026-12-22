@@ -50,9 +50,10 @@ Install Pixie first using `charts/pixie/values.yaml` (runtime defaults including
 
 ```sh
 helm upgrade --install pixie pixie-operator-chart \
-  --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.0 \
+  --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.3-alpha.3 \
   -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey="$PIXIE_DEPLOY_KEY"
-kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=15m
+kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m && \
+  kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
 
 kubectl -n pl create secret generic pl-adaptive-export-secrets \
   --from-literal=pixie-api-key="$PIXIE_API_KEY" \
@@ -76,7 +77,7 @@ The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-e
 | Value | Default | Purpose |
 |---|---|---|
 | `pixie.mode` | `external` | `external` or `standalone-pem` |
-| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.21-alpha.3` | Standalone PEM image |
+| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.22-alpha.3` | Standalone PEM image |
 | `pixie.standalonePem.tableStoreLimitMB` | `384` | Table store memory limit (MiB) |
 | `pixie.standalonePem.bpfLoopLimit` | `41` | Stirling BPF loop limit |
 | `pixie.standalonePem.startupTracepointsConfigMap` | `""` | Optional ConfigMap with `tracepoints.json` |

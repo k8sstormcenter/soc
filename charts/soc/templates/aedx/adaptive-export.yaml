@@ -50,6 +50,32 @@ subjects:
   name: pl-adaptive-export-service-account
   namespace: pl
 ---
+{{- if ne .Values.pixie.mode "standalone-pem" }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pixie-vizier-jwks-reader
+rules:
+- nonResourceURLs: ["/openid/v1/jwks"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pixie-vizier-jwks-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pixie-vizier-jwks-reader
+subjects:
+- kind: ServiceAccount
+  name: query-broker-service-account
+  namespace: pl
+- kind: ServiceAccount
+  name: default
+  namespace: pl
+---
+{{- end }}
 # adaptive-export: node-local forensic capture operator. DaemonSet so each pod
 # queries its own node's vizier-pem (pem-direct). Secret seeded per-cluster.
 apiVersion: apps/v1
@@ -76,7 +102,7 @@ spec:
       initContainers:
       - name: wait-for-clickhouse
         image: {{ include "soc.hookImage" . }}
-        command: [bash, -c, 'until timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/8443" 2>/dev/null; do sleep 3; done']
+        command: [bash, -c, 'until timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/9440" 2>/dev/null && timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/8443" 2>/dev/null; do sleep 1; done']
         resources:
           requests: {cpu: 10m, memory: 16Mi}
           limits: {cpu: 100m, memory: 64Mi}
@@ -108,6 +134,8 @@ spec:
         - name: CLICKHOUSE_DSN
           value: {{ .Values.aedx.adaptiveExport.clickhouseDsn | quote }}
         {{- else }}
+        - name: PIXIE_CLUSTER_ID
+          valueFrom: {secretKeyRef: {name: pl-cluster-secrets, key: cluster-id, optional: true}}
         - name: PL_JWT_SIGNING_KEY
           valueFrom: {secretKeyRef: {name: pl-cluster-secrets, key: jwt-signing-key}}
         # The key above is read once at start. The mounted copy below is kept
