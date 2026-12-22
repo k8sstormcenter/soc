@@ -9,7 +9,7 @@ Both modes authenticate callers with projected Kubernetes ServiceAccount tokens 
 
 ## Prerequisites
 
-The cluster needs one node with 8 GiB RAM for ClickHouse and 6 GiB RAM (2 CPUs) on every other node. Create the image pull secrets for `bob-daemon`, `dx-daemon`, and `adaptive-export`:
+Default resource requests fit 3.8 GiB / 2-vCPU playground nodes (~1.5 GiB requested per node across ClickHouse, PEM, and `dx-daemon`); production clusters can raise `pemMemoryRequest` and ClickHouse resources via values overrides. Create the image pull secrets for `bob-daemon`, `dx-daemon`, and `adaptive-export`:
 
 ```sh
 kubectl create namespace honey --dry-run=client -o yaml | kubectl apply -f -
@@ -71,7 +71,7 @@ The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-e
 
 ## TLS & CA
 
-`ensure-tls.sh` signs the ClickHouse server certificate and client certificates (`forensic_analyst`, `ingest_writer`, `dx_reader`) from one ephemeral CA whose key is discarded immediately. The `dx_reader` certificate (`honey/dx-clickhouse-tls`) includes `serverAuth` and SANs for `dx-daemon.honey.svc.<clusterDomain>`, `dx-daemon.honey.svc`, `localhost`, and `127.0.0.1`. The shared CA certificate is mounted from `pl/clickhouse-client-tls` (`ca.crt`) for `PL_P2_SCRUBBER_CA_FILE`.
+`ensure-tls.sh` signs the ClickHouse server certificate and client certificates (`forensic_analyst`, `ingest_writer`, `dx_reader`) from one ephemeral CA whose key is discarded immediately. Client certificates carry `clientAuth` only, while `dx-daemon`'s `:9099` HTTPS endpoint receives a separate `serverAuth` leaf in `honey/dx-server-tls` (SANs for `dx-daemon.honey.svc.<clusterDomain>`, `dx-daemon.honey.svc`, `dx-daemon.honey`, `dx-daemon`, `localhost`, and `127.0.0.1`). The shared CA certificate is mounted from `pl/clickhouse-client-tls` (`ca.crt`) for `PL_P2_SCRUBBER_CA_FILE`.
 
 ## Key Settings
 
