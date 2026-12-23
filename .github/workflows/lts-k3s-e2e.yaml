@@ -263,14 +263,26 @@ jobs:
           path: /tmp/dx-view-perf-benchmark.json
           if-no-files-found: ignore
 
+      - name: Check Playwright UI E2E dual-role secret availability
+        id: ui_e2e_gate
+        if: ${{ inputs.pixie_mode != 'standalone-pem' }}
+        env:
+          PX_DEBUG_API_KEY: ${{ secrets.PX_DEBUG_API_KEY }}
+        run: |
+          if [ -n "${PX_DEBUG_API_KEY:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Node for Playwright UI E2E
-        if: ${{ inputs.pixie_mode != 'standalone-pem' && secrets.PX_DEBUG_API_KEY != '' }}
+        if: ${{ inputs.pixie_mode != 'standalone-pem' && steps.ui_e2e_gate.outputs.enabled == 'true' }}
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
       - name: Run Playwright Browser UI E2E suite
-        if: ${{ inputs.pixie_mode != 'standalone-pem' && secrets.PX_DEBUG_API_KEY != '' }}
+        if: ${{ inputs.pixie_mode != 'standalone-pem' && steps.ui_e2e_gate.outputs.enabled == 'true' }}
         env:
           PX_UI_BASE_URL: ${{ vars.PX_UI_BASE_URL || 'https://work.soc.k8sstormcenter.com' }}
           PX_CLUSTER_NAME: "soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
@@ -283,7 +295,7 @@ jobs:
           npm test
 
       - name: Upload Playwright UI E2E report
-        if: ${{ always() && inputs.pixie_mode != 'standalone-pem' && secrets.PX_DEBUG_API_KEY != '' }}
+        if: ${{ always() && inputs.pixie_mode != 'standalone-pem' && steps.ui_e2e_gate.outputs.enabled == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: playwright-ui-e2e-report
