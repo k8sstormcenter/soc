@@ -128,6 +128,14 @@ bob-daemon:
     env:
       - name: ENABLE_PROFILER
         value: "1"
+  bobAutoSBoB:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
 
 # Conservative fragmented SBoB auto-bind (disabled by default; enable with
 # bobAutoSBoB.enabled=true and an image providing /usr/bin/bob-auto-sbob).
