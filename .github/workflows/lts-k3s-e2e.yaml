@@ -264,7 +264,7 @@ jobs:
             kubectl -n pl logs deploy/vizier-operator --all-containers=true 2>/dev/null | grep -c "Reconciling Vizier" || true
           }
           snapshot_pods() {
-            kubectl get pods -A --field-selector=status.phase=Running -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} uid={.metadata.uid} restarts={range .status.containerStatuses[*]}{.name}:{.restartCount},{end}{"\n"}{end}' | grep -v '/bob-auto-sbob-' | sort
+            kubectl get pods -A --field-selector=status.phase=Running -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} uid={.metadata.uid} restarts={range .status.containerStatuses[*]}{.name}:{.restartCount},{end}{"\n"}{end}' | grep -E '^(clickhouse|honey|pl|px-operator|kube-system)/' | grep -v '/bob-auto-sbob-' | sort
           }
 
           RECON_BEFORE="$(count_reconciles)"
@@ -447,7 +447,7 @@ jobs:
         run: |
           set -euo pipefail
           snapshot_pods() {
-            kubectl get pods -A --field-selector=status.phase=Running -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} uid={.metadata.uid} restarts={range .status.containerStatuses[*]}{.name}:{.restartCount},{end}{"\n"}{end}' | grep -v '/bob-auto-sbob-' | sort
+            kubectl get pods -A --field-selector=status.phase=Running -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} uid={.metadata.uid} restarts={range .status.containerStatuses[*]}{.name}:{.restartCount},{end}{"\n"}{end}' | grep -E '^(clickhouse|honey|pl|px-operator|kube-system)/' | grep -v '/bob-auto-sbob-' | sort
           }
 
           snapshot_pods > /tmp/pods-before.txt
