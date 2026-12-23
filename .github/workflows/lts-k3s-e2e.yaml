@@ -78,9 +78,11 @@ jobs:
           test -s /tmp/soc-external.yaml
           test -s /tmp/soc-standalone-pem.yaml
 
-      - name: Vet E2E Go test suite
+      - name: Vet and run offline unit tests on E2E Go suite
         working-directory: tests/e2e
-        run: go vet ./...
+        run: |
+          go vet ./...
+          go test -v -run TestWipeState .
 
       - name: Setup Node for Playwright UI E2E typecheck
         uses: actions/setup-node@v4
