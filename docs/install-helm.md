@@ -1,157 +1,90 @@
-# Installing with Helm (proposal)
+# Installing with Helm
 
-skaffold is deprecated. This is the proposed replacement: two Helm releases.
-Until it is proven on a cluster, `skaffold deploy -m soc-alpha` (README) stays
-the supported install.
+`soc` deploys ClickHouse, the Kubescape sensor (`bob-daemon`), `adaptive-export` (in `pl`), and `dx-daemon` (in `honey`). Pixie telemetry supports two modes via `pixie.mode`:
 
-1. **Pixie**, with the Pixie fork's operator chart, in namespace `pl`. The
-   operator runs without OLM.
-2. **soc**, the chart in `charts/soc`, with:
-   - ClickHouse (the Altinity operator chart and the installation),
-   - the kubescape sensor (the bob-daemon chart) and its rules,
-   - the export in Pixie's namespace `pl` and the daemon in `honey`.
+- **`standalone-pem`**: self-contained `vizier-pem` DaemonSet deployed directly by the `soc` chart in namespace `pl`. No Vizier Operator, no cloud deploy key, and no `pl-cluster-secrets` sharing.
+- **`external`** (default): connects to an existing Pixie Vizier Operator release in namespace `pl`.
 
-Pixie stays a release of its own for these reasons:
-- Vizier comes up minutes after its operator.
-- The export and the daemon need Pixie's `pl-cluster-secrets`.
+Both modes authenticate callers with projected Kubernetes ServiceAccount tokens (audience `px-soc`, verified via `/openid/v1/jwks`). `pl-cluster-secrets` never leaves `pl`.
 
-## Install
+## Prerequisites
 
-The cluster needs one node with 8 GiB of memory, for ClickHouse, and 6 GiB on every
-other node, with 2 CPUs each. These are the memory requests of the default values:
+Default resource requests fit 3.8 GiB / 2-vCPU playground nodes (~1.5 GiB requested per node across ClickHouse, PEM, and `dx-daemon`); production clusters can raise `pemMemoryRequest` and ClickHouse resources via values overrides. Create the image pull secrets for `bob-daemon`, `dx-daemon`, and `adaptive-export`:
 
-| on | pods | memory | CPU |
-|---|---|---|---|
-| every node | Pixie's PEM 2 GiB (`pemMemoryRequest`), the daemon 1 GiB, the sensor 180 MiB, the export 128 MiB | 3.3 GiB | 0.25 |
-| one node each | ClickHouse 2 GiB, the sensor's keeper 400 MiB, its operator 100 MiB, ClickHouse Keeper 64 MiB | 2.6 GiB | 1.2 |
-
-The soc install stops with a message when no node has room for ClickHouse. On smaller
-nodes, lower the requests: `pemMemoryRequest` in `charts/pixie/values.yaml`, and
-`clickhouse.resources` and `aedx.dxDaemon.resources` of the soc chart.
-
-You need `kubectl`, `helm` 3 or 4 and the Pixie CLI, and an account on the SOC cloud.
-The keys come from the SOC cloud:
+Seed the namespaces and image pull secrets via Server-Side Apply over stdin (keeping credentials out of process `argv`, shell history, and `last-applied-configuration` annotations):
 
 ```sh
-bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
-export PX_CLOUD_ADDR=soc.k8sstormcenter.com
-px auth login --manual
-export PIXIE_DEPLOY_KEY=$(px deploy-key create -s)
-export PIXIE_API_KEY=$(px api-key create -s -d soc)
+PIXIE_MODE=standalone-pem python3 tests/e2e/seed_secrets.py
 ```
 
-The images of the sensor, the export and the daemon are private. The two Docker Hub
-pull tokens come with access to this branch:
+*(For `external` mode, also export `PIXIE_DEPLOY_KEY` and `PIXIE_API_KEY` in your environment and run `python3 tests/e2e/seed_secrets.py`, which additionally seeds `pl/pl-deploy-secrets` and `pl/pl-adaptive-export-secrets`.)*
+
+Add the chart repositories and fetch dependencies:
 
 ```sh
-export ENTLEIN_PULL_TOKEN='<first value>'
-export TANZEEE_PULL_TOKEN='<second value>'
-```
-
-Get the charts:
-
-```sh
-git clone -b lts https://github.com/k8sstormcenter/soc && cd soc
-```
-
-Then, in the same shell and in that folder, Pixie, the secrets and soc. The block can be
-run again, for example after the size check stopped it and the nodes were made bigger:
-
-```sh
-helm upgrade --install pixie pixie-operator-chart \
-  --repo https://k8sstormcenter.github.io/pixie/helm_charts/operator --version 0.2.0 \
-  -n pl --create-namespace -f charts/pixie/values.yaml --set deployKey="$PIXIE_DEPLOY_KEY"
-kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=15m
-
-kubectl -n pl create secret generic pl-adaptive-export-secrets \
-  --from-literal=pixie-api-key="$PIXIE_API_KEY" \
-  --from-literal=clickhouse-dsn=ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-kubectl create namespace honey --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n honey create secret docker-registry duckling-pull --docker-server=https://index.docker.io/v1/ \
-  --docker-username=entlein --docker-password="$ENTLEIN_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n honey create secret docker-registry dx-pull --docker-server=https://index.docker.io/v1/ \
-  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n pl create secret docker-registry adaptive-export-pull --docker-server=https://index.docker.io/v1/ \
-  --docker-username=tanzeee --docker-password="$TANZEEE_PULL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
-
 helm repo add altinity https://helm.altinity.com
 helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
 helm dependency build charts/soc
+```
+
+## Option A: `standalone-pem` (no Operator)
+
+```sh
+helm upgrade --install soc charts/soc -n honey --timeout 15m \
+  --set pixie.mode=standalone-pem
+kubectl -n pl rollout status ds/vizier-pem --timeout=10m
+kubectl -n pl rollout status ds/adaptive-export --timeout=10m
+kubectl -n honey rollout status ds/bob-daemon --timeout=10m
+kubectl -n honey rollout status ds/dx-daemon --timeout=10m
+```
+
+If `vizier-pem` requires a registry pull secret, pass `--set pixie.standalonePem.pullSecret=<secret>`.
+Optional startup tracepoints can be supplied via `--set pixie.standalonePem.startupTracepointsConfigMap=<name>`.
+
+## Option B: `external` (existing Vizier Operator)
+
+Install Pixie first using `charts/pixie/values.yaml` (runtime defaults including the BPF loop limit live in `k8s/vizier/`).
+Prerelease `-alpha.*` / `-beta.*` operator tags publish `pixie-operator-chart-<ver>.tgz` to GitHub Releases (`helm_charts/operator/index.yaml` only indexes non-hyphenated tags):
+
+```sh
+python3 tests/e2e/seed_secrets.py
+
+helm upgrade --install pixie \
+  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-beta.1/pixie-operator-chart-0.2.3-beta.1.tgz \
+  -n pl -f charts/pixie/values.yaml --set customDeployKeySecret=pl-deploy-secrets
+kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m && \
+  kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
+
 helm upgrade --install soc charts/soc -n honey --timeout 15m
 kubectl -n pl rollout status ds/adaptive-export --timeout=10m
 kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 kubectl -n honey rollout status ds/dx-daemon --timeout=10m
-kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
 ```
 
-On kernels 6.10 and later, uncomment the `patches` entry in `charts/pixie/values.yaml`
-before the Pixie install. On kind, mount the host's `/boot` into the node read-only
-(`extraMounts`), for Pixie's kernel headers.
+The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-export-secrets` exist before installing in `external` mode.
 
-The sensor also watches the node's own processes
-(`bob-daemon.capabilities.hostProfileService: enable`). Until a profile is bound to a
-node, it raises one R1017 for the container `host` in `honey`: the node runs
-without a profile. Bind a node by labelling it, as the sensor chart's install notes say:
+## TLS & CA
 
-```sh
-kubectl label node <node> sbob/user-defined-profile=<binding>
-```
+`ensure-tls.sh` signs the ClickHouse server certificate and client certificates (`forensic_analyst`, `ingest_writer`, `dx_reader`) from one ephemeral CA whose key is discarded immediately. Client certificates carry `clientAuth` only, while `dx-daemon`'s `:9099` HTTPS endpoint receives a separate `serverAuth` leaf in `honey/dx-server-tls` (SANs for `dx-daemon.honey.svc.<clusterDomain>`, `dx-daemon.honey.svc`, `dx-daemon.honey`, `dx-daemon`, `localhost`, and `127.0.0.1`). The shared CA certificate is mounted from `pl/clickhouse-client-tls` (`ca.crt`) for `PL_P2_SCRUBBER_CA_FILE`.
 
-## Settings
+## Key Settings
 
-| Value | Default | |
+| Value | Default | Purpose |
 |---|---|---|
+| `pixie.mode` | `external` | `external` or `standalone-pem` |
+| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.22-beta.4` | Standalone PEM image |
+| `pixie.standalonePem.tableStoreLimitMB` | `384` | Table store memory limit (MiB) |
+| `pixie.standalonePem.bpfLoopLimit` | `41` | Stirling BPF loop limit |
+| `pixie.standalonePem.startupTracepointsConfigMap` | `""` | Optional ConfigMap with `tracepoints.json` |
+| `aedx.adaptiveExport.clickhouseDsn` | `ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db` | DSN used in `standalone-pem` mode |
 | `clickhouse.enabled` | `true` | ClickHouse and its certificates |
-| `kubescape.enabled` | `true` | the sensor and its rules |
-| `aedx.enabled` | `true` | the export and the daemon. Needs Pixie in `pl` and `pl/pl-adaptive-export-secrets`: the install stops with a message if either is missing. |
-| `aedx.adaptiveExport.pullSecret`, `aedx.dxDaemon.pullSecret` | `adaptive-export-pull`, `dx-pull` | the pull secrets of the two images |
-| `clickhouse.resources` | requests 2Gi / 1 CPU, limits 6Gi / 3 CPU | the ClickHouse pod |
-| `aedx.dxDaemon.resources` | requests 1Gi / 50m, limits 3Gi / 2 CPU | the daemon, on every node |
-| `clickhouse.tls.days`, `clickhouse.tls.renewDays` | `365`, `30` | how long the ClickHouse certificates are valid, and how many days before the end an upgrade makes them anew |
-| `bob-daemon.*` | | the sensor chart's values |
-
-To run the sensor alone, without ClickHouse or Pixie, and send its alerts to an Alertmanager:
-
-```sh
-helm install soc charts/soc -n honey --create-namespace \
-  --set clickhouse.enabled=false,aedx.enabled=false \
-  -f charts/soc/values-standalone.yaml
-```
-
-## What the install Jobs do
-
-These are the skaffold hooks, now Helm hook Jobs. Each Job uses its own service
-account and roles, which are deleted when the Jobs succeed.
-
-| skaffold | Helm |
-|---|---|
-| `ensure-tls.sh` | pre-install/pre-upgrade Job, same script; it renews the certificates within `renewDays` of their end |
-| `ensure-direct-jwt.sh` | the sensor chart's own pre-install keygen Job. The private key goes to `honey`, where the daemon runs. |
-| copy of Pixie's signing key, API key, cluster ID and cloud address to `honey` | pre-install/pre-upgrade Job, same commands |
-| `pl-adaptive-export-secrets` from `PIXIE_API_KEY` | made with `kubectl` before the install |
-| image check after the deploy | post-install/post-upgrade Job, same commands |
-| `resourceSelector` deny, server-side apply flags | not needed |
-| `keep-rules-on-handover.sh`, `retire-vector.sh` | not carried over: one-time cleanups |
+| `kubescape.enabled` | `true` | Sensor and default rules |
+| `aedx.enabled` | `true` | `adaptive-export` and `dx-daemon` |
 
 ## Uninstall
-
-`helm uninstall soc -n honey` leaves the following in place:
-- the namespaces;
-- the ClickHouse installation and keeper, which keep running with their volumes;
-- the certificates and the copied Pixie keys.
-
-A new install with the same release name takes them over again.
-
-The sensor chart deletes its store's volume (`bob-keeper` in `honey`), which holds the learned profiles.
-
-To remove ClickHouse and its data as well, delete it while its operator is still running, then uninstall:
 
 ```sh
 kubectl -n clickhouse delete chi forensic-soc-db
 kubectl -n clickhouse delete chk forensic-keeper
 helm uninstall soc -n honey
 ```
-
-If the operator is deleted first, the installation cannot be deleted, because its finalizer is never processed.

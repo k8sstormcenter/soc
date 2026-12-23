@@ -1,0 +1,23 @@
+# CI overrides for single-node GitHub Actions K3s runner (standalone-pem mode).
+pixie:
+  mode: standalone-pem
+  standalonePem:
+    resources:
+      requests:
+        memory: 1Gi
+      limits:
+        memory: 3Gi
+
+clickhouse:
+  resources:
+    requests:
+      memory: 1Gi
+    limits:
+      cpu: "3"
+      memory: 4Gi
+
+aedx:
+  dxDaemon:
+    resources:
+      limits:
+        memory: 2Gi

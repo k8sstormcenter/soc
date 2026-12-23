@@ -2,11 +2,11 @@ clickhouse:
   enabled: true
   resources:
     requests:
-      memory: 2Gi
-      cpu: "1"
+      memory: 512Mi
+      cpu: 250m
     limits:
-      memory: 6Gi
-      cpu: "3"
+      memory: 1536Mi
+      cpu: "1"
   tls:
     # Validity of the ClickHouse certificates, and how many days before the end
     # they are made anew (pre-upgrade).
@@ -16,29 +16,54 @@ clickhouse:
 kubescape:
   enabled: true
 
-# The export runs in Pixie's namespace pl and the daemon in honey. Both need
-# Pixie in pl first. Their images are private: the pull secrets are made
-# before the install (docs/install-helm.md).
+# Pixie telemetry collector mode:
+#   external       - connect to an existing Vizier Operator release in pl
+#   standalone-pem - deploy a self-contained vizier-pem DaemonSet in pl
+pixie:
+  mode: external
+  cloudEndpoint: ""
+  standalonePem:
+    image:
+      repository: ghcr.io/k8sstormcenter/vizier-pem_image
+      tag: 0.14.22-beta.4
+      digest: sha256:d3599df75ca1ed8e4e2fae0cf2e0b3d58b31acfaa48761f066bae3230ca0399a
+    pullSecret: ""
+    tableStoreLimitMB: 384
+    bpfLoopLimit: 41
+    enableTLSTracing: false
+    startupTracepointsConfigMap: ""
+    resources:
+      requests: {cpu: 100m, memory: 512Mi}
+      limits: {cpu: "2", memory: 1536Mi}
+
+# The export runs in Pixie's namespace pl and the daemon in honey.
+# Their images are private: the pull secrets are made before the install
+# (docs/install-helm.md).
 aedx:
   enabled: true
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.95-395f306
-      digest: sha256:0bd86c16221eb7b0927f3a3e36be28c272a01d19f334f280782cb8e8523d952d
+      tag: 0.16.99-rc1
+      digest: sha256:2945c3f49c93df620251fa39e97245f98dacd9717e8e60c04862cda9c3340a58
     pullSecret: adaptive-export-pull
+    waitForClickhouse: true
+    clickhouseDsn: "ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db"
     resources:
       requests: {cpu: 100m, memory: 128Mi}
       limits: {cpu: "1", memory: 1Gi}
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-active-rc119
-      digest: sha256:5835119cd74b905dc2b99d0181261c96722adff13fabba555dbd8d0b7bdec183
+      tag: 0.6.0-active-rc125-rc1
+      digest: sha256:435cd57e694164289f09e852e49a08ec53eb5921b3b85f3b5aa21ec87249365e
     pullSecret: dx-pull
+    capturePolicy: "adaptive_base"
+    staticExclude: ""
+    staticWindowSeconds: 0
     resources:
-      requests: {cpu: 50m, memory: 1Gi}
-      limits: {cpu: "2", memory: 3Gi}
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: "1", memory: 768Mi}
 
 clusterDomain: cluster.local
 
@@ -104,13 +129,19 @@ bob-daemon:
       - name: ENABLE_PROFILER
         value: "1"
 
-# Suggest-only SBoB discovery; suggestions are NEVER auto-bound to workloads.
+# Conservative fragmented SBoB auto-bind (disabled by default; enable with
+# bobAutoSBoB.enabled=true and an image providing /usr/bin/bob-auto-sbob).
 bobAutoSBoB:
   enabled: false
+  interval: 3h
+  maxDuration: 24h
   warmupDuration: 3h
   schedule: "*/15 * * * *"
+  bindPrefix: ""
+  bobctlPath: /usr/bin/bobctl
   excludeNamespaces:
     - kube-system
+    - local-path-storage
     - honey
     - clickhouse
     - pl
@@ -119,3 +150,5 @@ bobAutoSBoB:
   image:
     repository: ""
     tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent

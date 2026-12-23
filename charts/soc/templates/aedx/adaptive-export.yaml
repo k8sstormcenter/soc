@@ -1,4 +1,12 @@
 {{- if .Values.aedx.enabled }}
+{{- if eq .Values.pixie.mode "standalone-pem" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pl-adaptive-export-service-account
+  namespace: pl
+---
+{{- end }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -21,6 +29,13 @@ rules:
   - bob-daemon-bundle-policy
   verbs:
   - get
+{{- if eq .Values.pixie.mode "standalone-pem" }}
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+{{- end }}
+- nonResourceURLs: ["/openid/v1/jwks"]
+  verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -35,6 +50,32 @@ subjects:
   name: pl-adaptive-export-service-account
   namespace: pl
 ---
+{{- if ne .Values.pixie.mode "standalone-pem" }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pixie-vizier-jwks-reader
+rules:
+- nonResourceURLs: ["/openid/v1/jwks"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pixie-vizier-jwks-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pixie-vizier-jwks-reader
+subjects:
+- kind: ServiceAccount
+  name: query-broker-service-account
+  namespace: pl
+- kind: ServiceAccount
+  name: default
+  namespace: pl
+---
+{{- end }}
 # adaptive-export: node-local forensic capture operator. DaemonSet so each pod
 # queries its own node's vizier-pem (pem-direct). Secret seeded per-cluster.
 apiVersion: apps/v1
@@ -58,13 +99,15 @@ spec:
               - {key: kubernetes.io/os, operator: In, values: [linux]}
       serviceAccountName: pl-adaptive-export-service-account
       imagePullSecrets: [{name: {{ .Values.aedx.adaptiveExport.pullSecret }}}]
+      {{- if .Values.aedx.adaptiveExport.waitForClickhouse }}
       initContainers:
       - name: wait-for-clickhouse
         image: {{ include "soc.hookImage" . }}
-        command: [bash, -c, 'until timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/8443" 2>/dev/null; do sleep 3; done']
+        command: [bash, -c, 'until timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/9440" 2>/dev/null && timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/8443" 2>/dev/null; do sleep 1; done']
         resources:
           requests: {cpu: 10m, memory: 16Mi}
           limits: {cpu: 100m, memory: 64Mi}
+      {{- end }}
       containers:
       - name: adaptive-export
         image: {{ include "soc.image" .Values.aedx.adaptiveExport.image }}
@@ -79,22 +122,39 @@ spec:
         - {name: AE_PPROF_ADDR, value: "127.0.0.1:6061"}
         - name: ADAPTIVE_VIZIER_DIRECT_ADDR
           value: "$(HOST_IP):50305"
+        - name: ADAPTIVE_CALLER_TOKEN_FILE
+          value: /var/run/secrets/px-soc/token
+        {{- if eq .Values.pixie.mode "standalone-pem" }}
+        - name: DX_STANDALONE_PEM
+          value: "true"
+        - name: ADAPTIVE_MUTATION_ADDR
+          value: "$(HOST_IP):50305"
+        - name: PIXIE_CLUSTER_ID
+          value: "standalone-pem"
+        - name: CLUSTER_NAME
+          value: {{ (index .Values "bob-daemon" "clusterName") | default "standalone-pem" | quote }}
+        - name: CLICKHOUSE_DSN
+          value: {{ .Values.aedx.adaptiveExport.clickhouseDsn | quote }}
+        {{- else }}
+        - name: PIXIE_CLUSTER_ID
+          valueFrom: {secretKeyRef: {name: pl-cluster-secrets, key: cluster-id, optional: true}}
         - name: PL_JWT_SIGNING_KEY
           valueFrom: {secretKeyRef: {name: pl-cluster-secrets, key: jwt-signing-key}}
         # The key above is read once at start. The mounted copy below is kept
         # current by the kubelet when the secret is replaced.
         - name: ADAPTIVE_JWT_KEY_FILE
           value: /var/run/pl-cluster-secrets/jwt-signing-key
+        - name: PIXIE_API_KEY
+          valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: pixie-api-key}}
+        - name: CLICKHOUSE_DSN
+          valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: clickhouse-dsn}}
+        {{- end }}
         - name: PX_DISABLE_TLS
           value: "1"
         - name: PL_NAMESPACE
           valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
         - name: NODE_NAME
           valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
-        - name: PIXIE_API_KEY
-          valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: pixie-api-key}}
-        - name: CLICKHOUSE_DSN
-          valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: clickhouse-dsn}}
         # Only the export writes to the store. The Vizier holds a read login
         # and gets no sink of its own.
         - name: ADAPTIVE_ENSURE_RETENTION_PLUGIN
@@ -127,24 +187,40 @@ spec:
           value: "600"
         - name: VERBOSE
           value: "false"
+        readinessProbe:
+          httpGet: {path: /healthz, port: 9100, scheme: HTTPS}
+          initialDelaySeconds: 2
+          periodSeconds: 5
         volumeMounts:
+        {{- if ne .Values.pixie.mode "standalone-pem" }}
         - {name: certs, mountPath: /certs, readOnly: true}
         - {name: signing-key, mountPath: /var/run/pl-cluster-secrets, readOnly: true}
-        # The login to ClickHouse (tree/clickhouse-lab/ensure-tls.sh).
+        {{- end }}
+        # The login to ClickHouse (ensure-tls.sh).
         - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
+        - {name: px-soc-token, mountPath: /var/run/secrets/px-soc, readOnly: true}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: {drop: [ALL]}
           seccompProfile: {type: RuntimeDefault}
       volumes:
+      {{- if ne .Values.pixie.mode "standalone-pem" }}
       - name: certs
         secret: {secretName: service-tls-certs}
-      - name: ch-client
-        secret: {secretName: adaptive-export-clickhouse-tls}
       - name: signing-key
         secret:
           secretName: pl-cluster-secrets
           items: [{key: jwt-signing-key, path: jwt-signing-key}]
+      {{- end }}
+      - name: ch-client
+        secret: {secretName: adaptive-export-clickhouse-tls}
+      - name: px-soc-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: px-soc
+              expirationSeconds: 600
+              path: token
       securityContext:
         runAsUser: 10100
         runAsGroup: 10100

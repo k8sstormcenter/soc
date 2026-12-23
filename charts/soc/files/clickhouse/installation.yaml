@@ -77,8 +77,8 @@ spec:
       # exceeds its cap fails with MEMORY_LIMIT_EXCEEDED; the server, every
       # insert and every other query continue. The largest known view read
       # (dx_profiles__latest over every generation) is 82 MiB.
-      forensic_analyst/max_memory_usage: "1500000000"
-      forensic_analyst/max_memory_usage_for_user: "2500000000"
+      forensic_analyst/max_memory_usage: "536870912"
+      forensic_analyst/max_memory_usage_for_user: "1073741824"
 
       # dx_reader: read-only, no DDL, bounded execution and memory.
       dx_reader/readonly: "2"
@@ -86,8 +86,8 @@ spec:
       dx_reader/max_execution_time: "60"
       dx_reader/max_threads: "2"
       dx_reader/max_concurrent_queries_for_user: "16"
-      dx_reader/max_memory_usage: "1500000000"
-      dx_reader/max_memory_usage_for_user: "2000000000"
+      dx_reader/max_memory_usage: "536870912"
+      dx_reader/max_memory_usage_for_user: "805306368"
 
       # Ingest: INSERT allowed, no DELETE/ALTER/DDL.
       # Async insert: CH accumulates rows in RAM and flushes in bulk,
@@ -175,11 +175,11 @@ spec:
           # vizier-pem/dx/kubelet so CH can't starve the whole node under load
           resources:
             requests:
-              memory: 2Gi
-              cpu: "1"
+              memory: 512Mi
+              cpu: 250m
             limits:
-              memory: 6Gi
-              cpu: "3"
+              memory: 1536Mi
+              cpu: "1"
 
     volumeClaimTemplates:
     - name: data-volume
@@ -188,4 +188,4 @@ spec:
         - ReadWriteOnce
         resources:
           requests:
-            storage: 5Gi
+            storage: 2Gi

@@ -1,12 +1,17 @@
-# Values for the Pixie fork's operator chart 0.2.0, which runs the operator
-# without OLM. The same Vizier that
-#   px deploy --vizier_version 0.14.19-anc10-bpf16 --pem_memory_request 2Gi --pem_memory_limit 4Gi
-# installs (README). Install it before the soc chart (docs/install-helm.md),
-# with --set deployKey=<your deploy key>.
-version: 0.14.19-anc10-bpf16
+# Values for the Pixie fork's operator chart 0.2.3-beta.1 (external mode).
+# Install before the soc chart (docs/install-helm.md) with:
+#   --set deployKey=<your deploy key>
+# Runtime defaults (including BPF loop limit for kernels 6.10+) live in k8s/vizier/.
+version: 0.14.22-beta.4
+# Keep cluster pinned to the chart's tested Vizier version instead of Cloud auto-update.
+disableAutoUpdate: true
 cloudAddr: soc.k8sstormcenter.com:443
-pemMemoryRequest: 2Gi
-pemMemoryLimit: 4Gi
-# On kernels 6.10 and later, as in the README:
-# patches:
-#   vizier-pem: '{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
+# Production clusters with large workloads can raise pemMemoryRequest: 2Gi / pemMemoryLimit: 4Gi.
+pemMemoryRequest: 512Mi
+pemMemoryLimit: 1536Mi
+patches:
+  vizier-query-broker: '{"spec":{"template":{"spec":{"containers":[{"name":"app","env":[{"name":"PL_P2_SCRUBBER_URL","value":"https://dx-daemon.honey.svc:9099/p2/scrub"},{"name":"PL_P2_SCRUBBER_CA_FILE","value":"/clickhouse-certs/ca.crt"},{"name":"PL_K8S_BOUND_SA_AUDIENCE","value":"px-soc"},{"name":"PL_K8S_BOUND_SA_ALLOWED_SUBJECTS","value":"system:serviceaccount:honey:dx-daemon,system:serviceaccount:pl:pl-adaptive-export-service-account"}],"readinessProbe":{"timeoutSeconds":10,"periodSeconds":5}}]}}}}'
+  vizier-pem: '{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"],"env":[{"name":"PL_PEM_DIRECT_QUERY_AUDIENCE","value":"px-soc"},{"name":"PL_PEM_DIRECT_QUERY_ALLOWED_SUBJECTS","value":"system:serviceaccount:honey:dx-daemon,system:serviceaccount:pl:pl-adaptive-export-service-account"}],"readinessProbe":{"timeoutSeconds":10,"periodSeconds":5}}]}}}}'
+  vizier-metadata: '{"spec":{"template":{"spec":{"containers":[{"name":"app","livenessProbe":{"timeoutSeconds":10,"periodSeconds":15,"failureThreshold":5},"readinessProbe":{"timeoutSeconds":10,"periodSeconds":5,"failureThreshold":5}}]}}}}'
+  vizier-cloud-connector: '{"spec":{"template":{"spec":{"containers":[{"name":"app","livenessProbe":{"timeoutSeconds":10,"periodSeconds":15,"failureThreshold":5},"readinessProbe":{"timeoutSeconds":10,"periodSeconds":5,"failureThreshold":5}}]}}}}'
+  pl-nats: '{"spec":{"template":{"spec":{"containers":[{"name":"pl-nats","lifecycle":null,"livenessProbe":{"timeoutSeconds":10,"periodSeconds":15,"failureThreshold":5},"readinessProbe":{"timeoutSeconds":10,"periodSeconds":5,"failureThreshold":5}}]}}}}'

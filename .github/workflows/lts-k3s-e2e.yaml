@@ -1,0 +1,483 @@
+name: LTS K3s E2E Installer
+
+on:
+  pull_request:
+    branches: [lts]
+  workflow_dispatch:
+    inputs:
+      pixie_mode:
+        description: "Installer mode to test (external or standalone-pem)"
+        required: false
+        default: "external"
+        type: choice
+        options: [external, standalone-pem]
+      bob_auto_image_repo:
+        description: "Optional bob-auto-sbob image repository override"
+        required: false
+        default: ""
+        type: string
+      bob_auto_image_tag:
+        description: "Optional bob-auto-sbob image tag override"
+        required: false
+        default: ""
+        type: string
+      bob_auto_image_digest:
+        description: "Optional bob-auto-sbob image digest override"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: lts-k3s-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  K3S_VERSION: "v1.33.3+k3s1"
+  PIXIE_OPERATOR_VERSION: "0.2.3-beta.1"
+  PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
+  PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
+  PXL_VIEWS_REF: "fix/pxl-sbob-clickhouse-column-projection"
+  PXL_VIEWS_FALLBACK_REF: "channel/beta"
+
+jobs:
+  helm-lint-and-template:
+    name: Helm Lint, Template & E2E Vet
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout soc
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: tests/e2e/go.sum
+
+      - name: Check helper scripts
+        run: |
+          for f in charts/soc/files/clickhouse/*.sh; do
+            echo "Checking $f"
+            sh -n "$f"
+          done
+          python3 -m py_compile tests/e2e/seed_secrets.py
+
+      - name: Build chart dependencies and render both modes
+        run: |
+          helm repo add altinity https://helm.altinity.com
+          helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
+          helm dependency build charts/soc
+          helm lint charts/soc -f tests/e2e/values-ci-external.yaml
+          helm lint charts/soc -f tests/e2e/values-ci-standalone-pem.yaml
+          helm template soc charts/soc -n honey -f tests/e2e/values-ci-external.yaml > /tmp/soc-external.yaml
+          helm template soc charts/soc -n honey -f tests/e2e/values-ci-standalone-pem.yaml > /tmp/soc-standalone-pem.yaml
+          test -s /tmp/soc-external.yaml
+          test -s /tmp/soc-standalone-pem.yaml
+
+      - name: Vet E2E Go test suite
+        working-directory: tests/e2e
+        run: go vet ./...
+
+  k3s-e2e-external:
+    name: K3s E2E (All Tables, ClickHouse Objects & dx Views)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    needs: helm-lint-and-template
+    steps:
+      - name: Checkout soc
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: tests/e2e/go.sum
+
+      - name: Tune host limits and install K3s
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+          sudo sysctl -w fs.inotify.max_user_instances=8192
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+          ulimit -n 1048576 || true
+          sudo mountpoint -q /sys/kernel/debug || sudo mount -t debugfs debugfs /sys/kernel/debug || true
+          curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC="server --disable=traefik --secrets-encryption" sh -
+          KCFG="${RUNNER_TEMP}/k3s.yaml"
+          sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" /etc/rancher/k3s/k3s.yaml "$KCFG"
+          echo "KUBECONFIG=$KCFG" >> "$GITHUB_ENV"
+          for i in $(seq 1 60); do
+            if KUBECONFIG="$KCFG" kubectl get nodes --no-headers 2>/dev/null | grep -q ' Ready'; then
+              break
+            fi
+            sleep 2
+          done
+          KUBECONFIG="$KCFG" kubectl wait --for=condition=Ready node --all --timeout=180s
+          for i in $(seq 1 60); do
+            if KUBECONFIG="$KCFG" kubectl -n kube-system get deploy coredns local-path-provisioner >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/coredns --timeout=120s
+          KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/local-path-provisioner --timeout=120s
+          KUBECONFIG="$KCFG" kubectl get nodes -o wide
+
+      - name: Seed namespaces and cluster secrets
+        env:
+          PIXIE_MODE: ${{ inputs.pixie_mode || 'external' }}
+          ENTLEIN_PULL_TOKEN: ${{ secrets.ENTLEIN_PULL_TOKEN }}
+          TANZEEE_PULL_TOKEN: ${{ secrets.TANZEEE_PULL_TOKEN }}
+          PIXIE_DEPLOY_KEY: ${{ secrets.PIXIE_DEPLOY_KEY }}
+          PIXIE_API_KEY: ${{ secrets.PIXIE_API_KEY }}
+        run: python3 tests/e2e/seed_secrets.py
+
+      - name: Install Pixie Vizier Operator (external mode)
+        if: ${{ inputs.pixie_mode != 'standalone-pem' }}
+        run: |
+          CHART_URL="https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v${PIXIE_OPERATOR_VERSION}/pixie-operator-chart-${PIXIE_OPERATOR_VERSION}.tgz"
+          CLUSTER_NAME="soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
+          helm upgrade --install pixie "$CHART_URL" \
+            -n pl \
+            -f charts/pixie/values.yaml \
+            --set customDeployKeySecret=pl-deploy-secrets \
+            --set clusterName="$CLUSTER_NAME" \
+            --set pemMemoryRequest=2Gi \
+            --set pemMemoryLimit=4Gi
+          kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m
+          kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
+          echo "Waiting for vizier-pem Stirling eBPF probes to reach running state..."
+          for i in $(seq 1 90); do
+            if kubectl -n pl logs ds/vizier-pem --tail=300 2>/dev/null | grep -q "Stirling is running."; then
+              echo "Stirling is running."
+              break
+            fi
+            sleep 2
+          done
+          PX_CLUSTER_ID="$(kubectl -n pl get secret pl-cluster-secrets -o jsonpath='{.data.cluster-id}' | base64 -d)"
+          if [ -z "$PX_CLUSTER_ID" ]; then
+            echo "::error::Failed to read cluster-id from pl/pl-cluster-secrets"
+            exit 1
+          fi
+          echo "PX_CLUSTER_ID=$PX_CLUSTER_ID" >> "$GITHUB_ENV"
+
+      - name: Install soc Helm chart
+        env:
+          BOB_AUTO_IMAGE_REPO: ${{ inputs.bob_auto_image_repo }}
+          BOB_AUTO_IMAGE_TAG: ${{ inputs.bob_auto_image_tag }}
+          BOB_AUTO_IMAGE_DIGEST: ${{ inputs.bob_auto_image_digest }}
+        run: |
+          helm repo add altinity https://helm.altinity.com
+          helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
+          helm dependency build charts/soc
+          MODE="${{ inputs.pixie_mode || 'external' }}"
+          VALUES_FILE="tests/e2e/values-ci-external.yaml"
+          if [ "$MODE" = "standalone-pem" ]; then VALUES_FILE="tests/e2e/values-ci-standalone-pem.yaml"; fi
+          BOB_AUTO_IMG_ARGS=()
+          if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
+          helm upgrade --install soc charts/soc -n honey \
+            -f "$VALUES_FILE" \
+            "${BOB_AUTO_IMG_ARGS[@]}" \
+            --wait --timeout 15m
+          kubectl -n pl rollout status ds/vizier-pem --timeout=10m
+          if [ "$MODE" = "external" ]; then
+            kubectl -n pl rollout status deploy/kelvin --timeout=10m
+            kubectl -n pl rollout status deploy/vizier-query-broker --timeout=10m
+          fi
+          echo "Waiting for vizier-pem Stirling eBPF probes to reach running state after TLS wiring..."
+          for i in $(seq 1 90); do
+            if kubectl -n pl logs ds/vizier-pem --tail=300 2>/dev/null | grep -q "Stirling is running."; then
+              echo "Stirling is running."
+              break
+            fi
+            sleep 2
+          done
+          kubectl -n pl rollout status ds/adaptive-export --timeout=10m
+          kubectl -n honey rollout status ds/bob-daemon --timeout=10m
+          kubectl -n honey rollout status ds/dx-daemon --timeout=10m
+
+      - name: Wait for adaptive-export schema & dynamic tracepoints
+        run: |
+          echo "Polling ClickHouse forensic_db schema and dynamic bpftrace tracepoint registration..."
+          for i in $(seq 1 90); do
+            OBJ_CNT="$(kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "SELECT count() FROM system.tables WHERE database = 'forensic_db'" 2>/dev/null || echo 0)"
+            DX_LOGS="$(kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null || true)"
+            AE_LOGS="$(kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null || true)"
+            if [ "${OBJ_CNT:-0}" -ge 142 ] &&
+               printf '%s' "$DX_LOGS" | grep "process_forest RUNNING" >/dev/null &&
+               printf '%s' "$AE_LOGS" | grep "dx_nsswitch" >/dev/null; then
+              echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and dynamic tracepoints"
+          exit 1
+
+      - name: Fetch public dx/* PxL views
+        run: |
+          rm -rf /tmp/pixie-views
+          if git clone --depth 50 --branch "$PXL_VIEWS_REF" "$PXL_VIEWS_REPO" /tmp/pixie-views; then
+            echo "Cloned $PXL_VIEWS_REPO @ $PXL_VIEWS_REF"
+          else
+            echo "Branch $PXL_VIEWS_REF unavailable; falling back to $PXL_VIEWS_FALLBACK_REF"
+            git clone --depth 1 --branch "$PXL_VIEWS_FALLBACK_REF" "$PXL_VIEWS_REPO" /tmp/pixie-views
+          fi
+          ls -la /tmp/pixie-views/src/pxl_scripts/dx/
+
+      - name: Run full E2E verification suite
+        env:
+          PX_API_KEY: ${{ secrets.PIXIE_API_KEY }}
+          PX_CLOUD_ADDR: ${{ env.PX_CLOUD_ADDR }}
+          PXL_DX_VIEWS_DIR: /tmp/pixie-views/src/pxl_scripts/dx
+          E2E_PERF_REPORT_JSON: /tmp/dx-view-perf-benchmark.json
+        working-directory: tests/e2e
+        run: go test -v -timeout 30m ./...
+
+      - name: Upload dx view perf benchmark report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dx-view-perf-benchmark
+          path: /tmp/dx-view-perf-benchmark.json
+          if-no-files-found: ignore
+
+      - name: Verify idempotent second helm upgrade (zero restarts & zero spurious reconciles)
+        if: ${{ inputs.pixie_mode != 'standalone-pem' }}
+        env:
+          BOB_AUTO_IMAGE_REPO: ${{ inputs.bob_auto_image_repo }}
+          BOB_AUTO_IMAGE_TAG: ${{ inputs.bob_auto_image_tag }}
+          BOB_AUTO_IMAGE_DIGEST: ${{ inputs.bob_auto_image_digest }}
+        run: |
+          set -euo pipefail
+          count_reconciles() {
+            kubectl -n pl logs deploy/vizier-operator --all-containers=true 2>/dev/null | grep -c "Reconciling Vizier" || true
+          }
+          snapshot_pods() {
+            kubectl get pods -A --field-selector=status.phase=Running -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} uid={.metadata.uid} restarts={range .status.containerStatuses[*]}{.name}:{.restartCount},{end}{"\n"}{end}' | grep -E '^(clickhouse|honey|pl|px-operator|kube-system)/' | grep -v '/bob-auto-sbob-' | sort
+          }
+
+          RECON_BEFORE="$(count_reconciles)"
+          snapshot_pods > /tmp/pods-before.txt
+
+          BOB_AUTO_IMG_ARGS=()
+          if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
+          helm upgrade --install soc charts/soc -n honey \
+            -f tests/e2e/values-ci-external.yaml \
+            "${BOB_AUTO_IMG_ARGS[@]}" \
+            --wait --timeout 10m
+
+          RECON_AFTER="$(count_reconciles)"
+          snapshot_pods > /tmp/pods-after.txt
+
+          echo "Operator 'Reconciling Vizier' count: before=${RECON_BEFORE} after=${RECON_AFTER}"
+          if [ "$RECON_AFTER" -ne "$RECON_BEFORE" ]; then
+            echo "::error::Spurious operator reconciles detected: ${RECON_BEFORE} -> ${RECON_AFTER}"
+            exit 1
+          fi
+          if ! diff -u /tmp/pods-before.txt /tmp/pods-after.txt; then
+            echo "::error::Pod UIDs or restart counts changed during unchanged second helm upgrade!"
+            exit 1
+          fi
+          echo "Idempotent upgrade verified: identical pod UIDs, 0 restarts, +0 spurious reconciles."
+
+      - name: Diagnostics and cleanup
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "failure" ]; then
+            echo "=== Pod statuses ==="
+            kubectl get pods -A -o wide || true
+            echo "=== pl events ==="
+            kubectl -n pl get events --sort-by=.lastTimestamp | tail -n 50 || true
+            echo "=== honey events ==="
+            kubectl -n honey get events --sort-by=.lastTimestamp | tail -n 50 || true
+            echo "=== clickhouse events ==="
+            kubectl -n clickhouse get events --sort-by=.lastTimestamp | tail -n 50 || true
+            echo "=== vizier-pem tail ==="
+            kubectl -n pl logs ds/vizier-pem --all-containers=true --tail=200 || true
+            echo "=== adaptive-export tail ==="
+            kubectl -n pl logs ds/adaptive-export --all-containers=true --tail=200 || true
+            echo "=== dx-daemon tail ==="
+            kubectl -n honey logs ds/dx-daemon --all-containers=true --tail=200 || true
+          fi
+          kubectl -n pl delete vizier pixie --timeout=2m || true
+
+  k3s-e2e-standalone-pem:
+    name: K3s E2E (Standalone PEM Direct :50305 & ClickHouse)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    needs: helm-lint-and-template
+    steps:
+      - name: Checkout soc
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: tests/e2e/go.sum
+
+      - name: Tune host limits and install K3s
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+          sudo sysctl -w fs.inotify.max_user_instances=8192
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+          ulimit -n 1048576 || true
+          sudo mountpoint -q /sys/kernel/debug || sudo mount -t debugfs debugfs /sys/kernel/debug || true
+          curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC="server --disable=traefik --secrets-encryption" sh -
+          KCFG="${RUNNER_TEMP}/k3s.yaml"
+          sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" /etc/rancher/k3s/k3s.yaml "$KCFG"
+          echo "KUBECONFIG=$KCFG" >> "$GITHUB_ENV"
+          for i in $(seq 1 60); do
+            if KUBECONFIG="$KCFG" kubectl get nodes --no-headers 2>/dev/null | grep -q ' Ready'; then
+              break
+            fi
+            sleep 2
+          done
+          KUBECONFIG="$KCFG" kubectl wait --for=condition=Ready node --all --timeout=180s
+          for i in $(seq 1 60); do
+            if KUBECONFIG="$KCFG" kubectl -n kube-system get deploy coredns local-path-provisioner >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/coredns --timeout=120s
+          KUBECONFIG="$KCFG" kubectl -n kube-system rollout status deploy/local-path-provisioner --timeout=120s
+          KUBECONFIG="$KCFG" kubectl get nodes -o wide
+
+      - name: Seed namespaces and cluster secrets
+        env:
+          PIXIE_MODE: standalone-pem
+          ENTLEIN_PULL_TOKEN: ${{ secrets.ENTLEIN_PULL_TOKEN }}
+          TANZEEE_PULL_TOKEN: ${{ secrets.TANZEEE_PULL_TOKEN }}
+        run: python3 tests/e2e/seed_secrets.py
+
+      - name: Install soc Helm chart (standalone-pem mode)
+        run: |
+          helm repo add altinity https://helm.altinity.com
+          helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
+          helm dependency build charts/soc
+          helm upgrade --install soc charts/soc -n honey \
+            -f tests/e2e/values-ci-standalone-pem.yaml \
+            --wait --timeout 15m
+          kubectl -n pl rollout status ds/vizier-pem --timeout=10m
+          echo "Waiting for vizier-pem Stirling eBPF probes to reach running state..."
+          for i in $(seq 1 90); do
+            if kubectl -n pl logs ds/vizier-pem --tail=300 2>/dev/null | grep -q "Stirling is running."; then
+              echo "Stirling is running."
+              break
+            fi
+            sleep 2
+          done
+          kubectl -n pl rollout status ds/adaptive-export --timeout=10m
+          kubectl -n honey rollout status ds/bob-daemon --timeout=10m
+          kubectl -n honey rollout status ds/dx-daemon --timeout=10m
+
+      - name: Wait for adaptive-export schema & dynamic tracepoints
+        run: |
+          echo "Polling ClickHouse forensic_db schema and dynamic bpftrace tracepoint registration..."
+          for i in $(seq 1 90); do
+            OBJ_CNT="$(kubectl -n clickhouse exec chi-forensic-soc-db-soc-cluster-0-0-0 -- clickhouse-client -q "SELECT count() FROM system.tables WHERE database = 'forensic_db'" 2>/dev/null || echo 0)"
+            DX_LOGS="$(kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null || true)"
+            AE_LOGS="$(kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null || true)"
+            if [ "${OBJ_CNT:-0}" -ge 142 ] &&
+               printf '%s' "$DX_LOGS" | grep "process_forest RUNNING" >/dev/null &&
+               printf '%s' "$AE_LOGS" | grep "dx_nsswitch" >/dev/null; then
+              echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and dynamic tracepoints"
+          exit 1
+
+      - name: Deploy Envoy Gateway v1.9.4 quickstart & generate HTTP/HTTPS/WebSocket traffic
+        run: |
+          set -euo pipefail
+          kubectl apply --server-side -f https://github.com/envoyproxy/gateway/releases/download/v1.9.4/install.yaml
+          kubectl wait --timeout=5m -n envoy-gateway-system deployment/envoy-gateway --for=condition=Available
+          kubectl apply -f https://github.com/envoyproxy/gateway/releases/download/v1.9.4/quickstart.yaml
+          kubectl wait --timeout=5m -n default deployment/backend --for=condition=Available
+          for i in $(seq 1 60); do
+            if kubectl -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name=eg --no-headers 2>/dev/null | grep -q .; then
+              break
+            fi
+            sleep 2
+          done
+          ENVOY_SVC="$(kubectl -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name=eg -o jsonpath='{.items[0].metadata.name}')"
+          echo "Envoy proxy service: envoy-gateway-system/${ENVOY_SVC}"
+          kubectl -n default run traffic-gen --image=curlimages/curl:8.12.1 --restart=Never --command -- sh -c '
+            for i in $(seq 1 20); do
+              curl -sS --max-time 3 -H "Host: www.example.com" "http://'"${ENVOY_SVC}"'.envoy-gateway-system.svc.cluster.local/get" >/dev/null || true
+              curl -sS --max-time 3 -H "Host: www.example.com" -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" "http://'"${ENVOY_SVC}"'.envoy-gateway-system.svc.cluster.local/get" >/dev/null || true
+              curl -skS --max-time 3 "https://kubernetes.default.svc.cluster.local/livez" >/dev/null || true
+              sleep 0.5
+            done
+          '
+          kubectl -n default wait --for=jsonpath='{.status.phase}'=Succeeded pod/traffic-gen --timeout=2m || true
+          kubectl -n default logs pod/traffic-gen || true
+          echo "Waiting 15s for standalone-pem + adaptive-export ingestion..."
+          sleep 15
+
+      - name: Run standalone-pem E2E verification suite
+        env:
+          PIXIE_MODE: standalone-pem
+        working-directory: tests/e2e
+        run: go test -v -timeout 15m ./...
+
+      - name: Verify idempotent second helm upgrade (zero restarts)
+        run: |
+          set -euo pipefail
+          snapshot_pods() {
+            kubectl get pods -A --field-selector=status.phase=Running -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} uid={.metadata.uid} restarts={range .status.containerStatuses[*]}{.name}:{.restartCount},{end}{"\n"}{end}' | grep -E '^(clickhouse|honey|pl|px-operator|kube-system)/' | grep -v '/bob-auto-sbob-' | sort
+          }
+
+          snapshot_pods > /tmp/pods-before.txt
+
+          helm upgrade --install soc charts/soc -n honey \
+            -f tests/e2e/values-ci-standalone-pem.yaml \
+            --wait --timeout 10m
+
+          snapshot_pods > /tmp/pods-after.txt
+
+          if ! diff -u /tmp/pods-before.txt /tmp/pods-after.txt; then
+            echo "::error::Pod UIDs or restart counts changed during unchanged second helm upgrade!"
+            exit 1
+          fi
+          echo "Idempotent standalone-pem upgrade verified: identical pod UIDs and 0 restarts."
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          echo "=== Pod statuses ==="
+          kubectl get pods -A -o wide || true
+          echo "=== pl events ==="
+          kubectl -n pl get events --sort-by=.lastTimestamp | tail -n 50 || true
+          echo "=== honey events ==="
+          kubectl -n honey get events --sort-by=.lastTimestamp | tail -n 50 || true
+          echo "=== clickhouse events ==="
+          kubectl -n clickhouse get events --sort-by=.lastTimestamp | tail -n 50 || true
+          echo "=== vizier-pem tail ==="
+          kubectl -n pl logs ds/vizier-pem --all-containers=true --tail=200 || true
+          echo "=== adaptive-export tail ==="
+          kubectl -n pl logs ds/adaptive-export --all-containers=true --tail=200 || true
+          echo "=== dx-daemon tail ==="
+          kubectl -n honey logs ds/dx-daemon --all-containers=true --tail=200 || true

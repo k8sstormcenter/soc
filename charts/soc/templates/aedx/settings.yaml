@@ -1,111 +1,11 @@
-{{- if .Values.aedx.enabled }}
+{{- if and .Values.aedx.enabled (eq .Values.pixie.mode "external") }}
 {{- $online := lookup "v1" "Namespace" "" "kube-system" }}
 {{- if $online }}
 {{- if not (lookup "v1" "Secret" "pl" "pl-cluster-secrets") }}
-{{- fail "Pixie is not installed in namespace pl: install it first (docs/install-helm.md), or set aedx.enabled=false" }}
+{{- fail "Pixie is not installed in namespace pl: install it first (docs/install-helm.md), or set pixie.mode=standalone-pem" }}
 {{- end }}
 {{- if not (lookup "v1" "Secret" "pl" "pl-adaptive-export-secrets") }}
-{{- fail "pl/pl-adaptive-export-secrets is missing: create it with the Pixie API key (docs/install-helm.md)" }}
+{{- fail "pl/pl-adaptive-export-secrets is missing: create it with the Pixie API key (docs/install-helm.md), or set pixie.mode=standalone-pem" }}
 {{- end }}
 {{- end }}
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: {{ .Release.Name }}-pixie-auth
-  namespace: pl
-  annotations:
-    {{- include "soc.hookAnnotations" . | nindent 4 }}
-    helm.sh/hook-weight: "-15"
-rules:
-  - apiGroups: [""]
-    resources: [secrets]
-    resourceNames: [pl-cluster-secrets, pl-adaptive-export-secrets]
-    verbs: [get]
-  - apiGroups: [""]
-    resources: [configmaps]
-    resourceNames: [pl-cloud-config]
-    verbs: [get]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: {{ .Release.Name }}-pixie-auth
-  namespace: pl
-  annotations:
-    {{- include "soc.hookAnnotations" . | nindent 4 }}
-    helm.sh/hook-weight: "-15"
-subjects:
-  - kind: ServiceAccount
-    name: {{ .Release.Name }}-setup
-    namespace: {{ .Release.Namespace }}
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: {{ .Release.Name }}-pixie-auth
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: {{ .Release.Name }}-pixie-auth
-  namespace: honey
-  annotations:
-    {{- include "soc.hookAnnotations" . | nindent 4 }}
-    helm.sh/hook-weight: "-15"
-rules:
-  - apiGroups: [""]
-    resources: [secrets]
-    verbs: [get, create, patch]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: {{ .Release.Name }}-pixie-auth
-  namespace: honey
-  annotations:
-    {{- include "soc.hookAnnotations" . | nindent 4 }}
-    helm.sh/hook-weight: "-15"
-subjects:
-  - kind: ServiceAccount
-    name: {{ .Release.Name }}-setup
-    namespace: {{ .Release.Namespace }}
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: {{ .Release.Name }}-pixie-auth
----
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: {{ .Release.Name }}-pixie-auth
-  namespace: {{ .Release.Namespace }}
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
-    helm.sh/hook-weight: "-10"
-spec:
-  backoffLimit: 2
-  activeDeadlineSeconds: {{ .Values.hooks.activeDeadlineSeconds }}
-  template:
-    spec:
-      serviceAccountName: {{ .Release.Name }}-setup
-      restartPolicy: Never
-      containers:
-        - name: pixie-auth
-          image: {{ include "soc.hookImage" . }}
-          command: ["sh", "/scripts/copy-pixie-auth.sh"]
-          env:
-            - name: HOME
-              value: /tmp
-          {{- include "soc.podSecurity" . | nindent 10 }}
-          volumeMounts:
-            - name: scripts
-              mountPath: /scripts
-            - name: tmp
-              mountPath: /tmp
-      volumes:
-        - name: scripts
-          configMap:
-            name: {{ .Release.Name }}-setup
-        - name: tmp
-          emptyDir: {}
 {{- end }}

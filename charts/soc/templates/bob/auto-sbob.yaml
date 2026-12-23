@@ -1,5 +1,15 @@
-{{- if .Values.bobAutoSBoB.enabled }}
-{{- $bobNs := (index .Values "bob-daemon" "namespace") | default "honey" }}
+{{- $bobVals := index .Values "bob-daemon" | default dict }}
+{{- $subAuto := $bobVals.bobAutoSBoB | default dict }}
+{{- if and .Values.bobAutoSBoB.enabled (not (and .Values.kubescape.enabled ($subAuto.enabled | default false))) }}
+{{- $bobNs := $bobVals.namespace | default "honey" }}
+{{- $bobNodeAgent := $bobVals.nodeAgent | default dict }}
+{{- $bobNodeImg := $bobNodeAgent.image | default dict }}
+{{- $repo := .Values.bobAutoSBoB.image.repository | default $bobNodeImg.repository | default "" }}
+{{- $tag := .Values.bobAutoSBoB.image.tag | default $bobNodeImg.tag | default "" }}
+{{- $digest := .Values.bobAutoSBoB.image.digest | default "" }}
+{{- if and (not .Values.bobAutoSBoB.image.repository) (not .Values.bobAutoSBoB.image.tag) }}
+{{- $digest = $bobNodeImg.digest | default "" }}
+{{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -11,15 +21,77 @@ kind: ClusterRole
 metadata:
   name: bob-auto-sbob-reader
 rules:
+  {{- if not .Values.bobAutoSBoB.includeNamespaces }}
   - apiGroups: ["profiles.sbob"]
     resources: ["runtimeprofiles"]
     verbs: ["get", "list", "create", "update", "patch"]
+  {{- else }}
+  - apiGroups: ["profiles.sbob"]
+    resources: ["runtimeprofiles"]
+    verbs: ["get", "list"]
+  {{- end }}
+  - apiGroups: ["profiles.sbob"]
+    resources: ["collapseconfigurations"]
+    verbs: ["get", "list"]
   - apiGroups: ["spdx.softwarecomposition.kubescape.io"]
     resources: ["containerprofiles"]
     verbs: ["get", "list"]
   - apiGroups: [""]
-    resources: ["pods", "namespaces"]
+    resources: ["pods", "namespaces", "services", "nodes"]
     verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+  {{- if not .Values.bobAutoSBoB.includeNamespaces }}
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "patch"]
+  {{- else }}
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list"]
+  {{- end }}
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["list"]
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["subjectaccessreviews"]
+    verbs: ["create"]
+{{- range .Values.bobAutoSBoB.includeNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bob-auto-sbob-writer
+  namespace: {{ . | quote }}
+rules:
+  - apiGroups: ["profiles.sbob"]
+    resources: ["runtimeprofiles"]
+    verbs: ["get", "list", "create", "update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bob-auto-sbob-writer
+  namespace: {{ . | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bob-auto-sbob-writer
+subjects:
+  - kind: ServiceAccount
+    name: bob-auto-sbob
+    namespace: {{ $bobNs }}
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -33,7 +105,7 @@ subjects:
   - kind: ServiceAccount
     name: bob-auto-sbob
     namespace: {{ $bobNs }}
-{{- if .Values.bobAutoSBoB.image.repository }}
+{{- if $repo }}
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -45,20 +117,65 @@ spec:
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
+      activeDeadlineSeconds: {{ .Values.bobAutoSBoB.activeDeadlineSeconds | default 600 }}
       template:
         spec:
           serviceAccountName: bob-auto-sbob
           restartPolicy: OnFailure
+          {{- with $bobVals.imagePullSecrets }}
+          imagePullSecrets:
+          {{- if kindIs "string" . }}
+            - name: {{ . | quote }}
+          {{- else }}
+          {{- range . }}
+          {{- if kindIs "map" . }}
+            - name: {{ .name | quote }}
+          {{- else }}
+            - name: {{ . | quote }}
+          {{- end }}
+          {{- end }}
+          {{- end }}
+          {{- end }}
           containers:
             - name: bob-auto-sbob
-              image: {{ .Values.bobAutoSBoB.image.repository }}:{{ .Values.bobAutoSBoB.image.tag | default "latest" }}
+              image: {{ if and $digest $tag }}{{ $repo }}:{{ $tag }}@{{ $digest }}{{ else if $digest }}{{ $repo }}@{{ $digest }}{{ else if $tag }}{{ $repo }}:{{ $tag }}{{ else }}{{ $repo }}{{ end }}
+              imagePullPolicy: {{ .Values.bobAutoSBoB.image.pullPolicy | default $bobNodeImg.pullPolicy | default "IfNotPresent" }}
+              command: ["/usr/bin/bob-auto-sbob"]
               env:
-                - name: WARMUP_DURATION
-                  value: {{ .Values.bobAutoSBoB.warmupDuration | quote }}
+                - name: INTERVAL
+                  value: {{ .Values.bobAutoSBoB.interval | default "3h" | quote }}
+                - name: MAX_DURATION
+                  value: {{ .Values.bobAutoSBoB.maxDuration | default "24h" | quote }}
                 - name: EXCLUDE_NAMESPACES
-                  value: {{ join "," .Values.bobAutoSBoB.excludeNamespaces | quote }}
+                  value: {{ join "," (uniq (append (default (list) .Values.bobAutoSBoB.excludeNamespaces) $bobNs)) | quote }}
                 - name: INCLUDE_NAMESPACES
                   value: {{ join "," .Values.bobAutoSBoB.includeNamespaces | quote }}
-              {{- include "soc.podSecurity" . | nindent 14 }}
+                - name: POD_NAMESPACE
+                  value: {{ $bobNs | quote }}
+                - name: BOBCTL_PATH
+                  value: {{ .Values.bobAutoSBoB.bobctlPath | default "/usr/bin/bobctl" | quote }}
+                - name: BIND_PREFIX
+                  value: {{ .Values.bobAutoSBoB.bindPrefix | quote }}
+                - name: RUN_ONCE
+                  value: "true"
+                - name: HOME
+                  value: "/tmp"
+              resources:
+                {{- toYaml (.Values.bobAutoSBoB.resources | default (dict "requests" (dict "cpu" "50m" "memory" "64Mi") "limits" (dict "cpu" "500m" "memory" "256Mi"))) | nindent 16 }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 65532
+                seccompProfile:
+                  type: RuntimeDefault
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}
 {{- end }}
 {{- end }}
