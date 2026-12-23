@@ -14,8 +14,11 @@ metadata:
   namespace: pl
 rules:
   - apiGroups: ["apps"]
-    resources: ["daemonsets", "deployments", "statefulsets", "statefulsets/scale"]
-    verbs: ["get", "list", "patch", "update"]
+    resources: ["daemonsets", "deployments", "statefulsets"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets/scale"]
+    verbs: ["get", "patch", "update"]
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "watch", "create", "delete"]
@@ -49,7 +52,7 @@ metadata:
 rules:
   - apiGroups: ["apps"]
     resources: ["daemonsets"]
-    verbs: ["get", "list", "patch"]
+    verbs: ["get", "list", "watch", "patch"]
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "watch"]
@@ -149,7 +152,7 @@ spec:
   template:
     spec:
       serviceAccountName: {{ .Release.Name }}-wipe-state
-      restartPolicy: OnFailure
+      restartPolicy: Never
       terminationGracePeriodSeconds: 60
       containers:
         - name: wipe-state
@@ -165,11 +168,13 @@ spec:
               MAX_DB_BYTES=$((MAX_DB_GIB * 1073741824))
               PAUSED_KEY="soc.k8sstormcenter.com/wipe-paused"
               PAUSED_KEY_JSON="soc.k8sstormcenter.com~1wipe-paused"
+              WIPE_POD="soc-wipe-px-meta-{{ $genHash }}"
               RESUMED=0
 
               cleanup_ch_rbac() {
                 {{- if .Values.clickhouse.enabled }}
-                kubectl -n clickhouse delete rolebinding,role "{{ .Release.Name }}-wipe-state-ch-{{ $genHash }}" --ignore-not-found >/dev/null 2>&1 || true
+                kubectl -n clickhouse delete role "{{ .Release.Name }}-wipe-state-ch-{{ $genHash }}" --ignore-not-found >/dev/null 2>&1 || true
+                kubectl -n clickhouse delete rolebinding "{{ .Release.Name }}-wipe-state-ch-{{ $genHash }}" --ignore-not-found >/dev/null 2>&1 || true
                 {{- end }}
               }
 
@@ -237,6 +242,7 @@ spec:
                 if [ "$RESUMED" -eq 0 ]; then
                   RESUMED=1
                   echo "Resuming daemonsets (trap safety)..."
+                  kubectl -n pl delete pod "$WIPE_POD" --ignore-not-found >/dev/null 2>&1 || true
                   if kubectl -n pl get sts/vizier-metadata >/dev/null 2>&1; then
                     reps="$(kubectl -n pl get sts/vizier-metadata -o jsonpath='{.spec.replicas}' 2>/dev/null || echo 1)"
                     if [ "$reps" = "0" ]; then
@@ -247,7 +253,8 @@ spec:
                   remove_pause honey dx-daemon
                 fi
               }
-              trap resume_daemons EXIT INT TERM
+              trap resume_daemons EXIT
+              trap 'exit 143' INT TERM
 
               pause_ds() {
                 ns="$1"
