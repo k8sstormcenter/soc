@@ -69,7 +69,7 @@ This branch (`lts`) installs these versions:
 | Component | Version |
 |---|---|
 | Pixie (vizier) | `0.14.19-anc10-bpf16` |
-| bob-daemon chart | `1.41.0-duckling288`, images `docker.io/entlein/duckling`  |
+| bob-daemon chart | `1.41.0-duckling290`, images `docker.io/entlein/duckling`  |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.85-69b9f2d` |
 | dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc116` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |

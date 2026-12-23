@@ -33,10 +33,10 @@ concurrency:
 
 env:
   K3S_VERSION: "v1.33.3+k3s1"
-  PIXIE_OPERATOR_VERSION: "0.2.3-beta.1"
+  PIXIE_OPERATOR_VERSION: "0.2.3-beta.4"
   PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
   PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
-  PXL_VIEWS_REF: "fix/pxl-sbob-clickhouse-column-projection"
+  PXL_VIEWS_REF: "feat/pxl-kelvin-arrow-sbob"
   PXL_VIEWS_FALLBACK_REF: "channel/beta"
 
 jobs:
@@ -78,9 +78,22 @@ jobs:
           test -s /tmp/soc-external.yaml
           test -s /tmp/soc-standalone-pem.yaml
 
-      - name: Vet E2E Go test suite
+      - name: Vet and run offline unit tests on E2E Go suite
         working-directory: tests/e2e
-        run: go vet ./...
+        run: |
+          go vet ./...
+          go test -v -run TestWipeState .
+
+      - name: Setup Node for Playwright UI E2E typecheck
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Typecheck Playwright UI E2E suite
+        working-directory: tests/ui-e2e
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
 
   k3s-e2e-external:
     name: K3s E2E (All Tables, ClickHouse Objects & dx Views)
@@ -250,6 +263,47 @@ jobs:
         with:
           name: dx-view-perf-benchmark
           path: /tmp/dx-view-perf-benchmark.json
+          if-no-files-found: ignore
+
+      - name: Check Playwright UI E2E dual-role secret availability
+        id: ui_e2e_gate
+        if: ${{ inputs.pixie_mode != 'standalone-pem' }}
+        env:
+          PX_DEBUG_API_KEY: ${{ secrets.PX_DEBUG_API_KEY }}
+        run: |
+          if [ -n "${PX_DEBUG_API_KEY:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node for Playwright UI E2E
+        if: ${{ inputs.pixie_mode != 'standalone-pem' && steps.ui_e2e_gate.outputs.enabled == 'true' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Playwright Browser UI E2E suite
+        if: ${{ inputs.pixie_mode != 'standalone-pem' && steps.ui_e2e_gate.outputs.enabled == 'true' }}
+        env:
+          PX_UI_BASE_URL: ${{ vars.PX_UI_BASE_URL || 'https://work.soc.k8sstormcenter.com' }}
+          PX_CLUSTER_NAME: "soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
+          PX_ADMIN_API_KEY: ${{ secrets.PIXIE_API_KEY }}
+          PX_DEBUG_API_KEY: ${{ secrets.PX_DEBUG_API_KEY }}
+        working-directory: tests/ui-e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm test
+
+      - name: Upload Playwright UI E2E report
+        if: ${{ always() && inputs.pixie_mode != 'standalone-pem' && steps.ui_e2e_gate.outputs.enabled == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: playwright-ui-e2e-report
+          path: |
+            tests/ui-e2e/playwright-report
+            tests/ui-e2e/test-results
           if-no-files-found: ignore
 
       - name: Verify idempotent second helm upgrade (zero restarts & zero spurious reconciles)

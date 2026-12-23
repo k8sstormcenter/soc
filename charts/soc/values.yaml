@@ -5,7 +5,7 @@ clickhouse:
       memory: 512Mi
       cpu: 250m
     limits:
-      memory: 1536Mi
+      memory: 3Gi
       cpu: "1"
   tls:
     # Validity of the ClickHouse certificates, and how many days before the end
@@ -25,8 +25,8 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/vizier-pem_image
-      tag: 0.14.22-beta.4
-      digest: sha256:d3599df75ca1ed8e4e2fae0cf2e0b3d58b31acfaa48761f066bae3230ca0399a
+      tag: 0.14.23-beta.5
+      digest: sha256:ec2f5b9ad71df4d76af6a260e1a28ca61cefd5d5f4fe9debb1ab7df1c0b82d6c
     pullSecret: ""
     tableStoreLimitMB: 384
     bpfLoopLimit: 41
@@ -41,11 +41,15 @@ pixie:
 # (docs/install-helm.md).
 aedx:
   enabled: true
+  # Shared tolerations applied to BOTH adaptive-export and dx-daemon so
+  # dx-daemon never schedules onto a tainted node without a local
+  # adaptive-export.
+  tolerations: []
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-rc1
-      digest: sha256:2945c3f49c93df620251fa39e97245f98dacd9717e8e60c04862cda9c3340a58
+      tag: 0.16.99-rc8
+      digest: sha256:770899ae9357410331d9f32ee6e5202d88916c477a2fc7692411d2d306ad9907
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     clickhouseDsn: "ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db"
@@ -55,15 +59,15 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-active-rc125-rc1
-      digest: sha256:435cd57e694164289f09e852e49a08ec53eb5921b3b85f3b5aa21ec87249365e
+      tag: 0.6.0-active-rc132-rc1
+      digest: sha256:2b6dc7866f46542a7d0730a4d1cb78bc982636c5d08190657f2d91d1d6758ea8
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
     staticWindowSeconds: 0
     resources:
       requests: {cpu: 50m, memory: 128Mi}
-      limits: {cpu: "1", memory: 768Mi}
+      limits: {cpu: "1", memory: 1536Mi}
 
 clusterDomain: cluster.local
 
@@ -128,6 +132,14 @@ bob-daemon:
     env:
       - name: ENABLE_PROFILER
         value: "1"
+  bobAutoSBoB:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
 
 # Conservative fragmented SBoB auto-bind (disabled by default; enable with
 # bobAutoSBoB.enabled=true and an image providing /usr/bin/bob-auto-sbob).
@@ -152,3 +164,24 @@ bobAutoSBoB:
     tag: ""
     digest: ""
     pullPolicy: IfNotPresent
+
+# Declarative one-shot state reset. Set generation to a non-empty token
+# (e.g. "2026-12-23-clean1") to wipe previous state once for that generation;
+# completion is recorded in ConfigMap pl/soc-wipe-state-ledger (survives Job
+# deletion, retries, and chart upgrades).
+wipeState:
+  generation: ""
+  # Safety acknowledgement: must be set to true when generation is non-empty
+  # (confirming Step 1 cluster/DB record has been saved outside the cluster).
+  recorded: false
+  # Refuse to drop forensic_db if bytes_on_disk exceeds this cap (GiB).
+  maxDatabaseGiB: 10
+  # Drops ONLY forensic_db (never touches other databases like scan_*), while
+  # adaptive-export and dx-daemon are paused, then starts AE first to recreate
+  # every table and view cleanly before starting dx-daemon.
+  forensicDb: true
+  # Wipes vizier-metadata PebbleDB (/metadata/*) and restarts vizier-pem, kelvin,
+  # and vizier-query-broker so stale agents and orphaned tracepoints are purged.
+  pixieMetadata: true
+  # Deletes learned ContainerProfiles and non-User RuntimeProfiles when true.
+  learnedProfiles: false

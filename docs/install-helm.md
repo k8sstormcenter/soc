@@ -50,7 +50,7 @@ Prerelease `-alpha.*` / `-beta.*` operator tags publish `pixie-operator-chart-<v
 python3 tests/e2e/seed_secrets.py
 
 helm upgrade --install pixie \
-  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-beta.1/pixie-operator-chart-0.2.3-beta.1.tgz \
+  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-beta.4/pixie-operator-chart-0.2.3-beta.4.tgz \
   -n pl -f charts/pixie/values.yaml --set customDeployKeySecret=pl-deploy-secrets
 kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m && \
   kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
@@ -72,7 +72,7 @@ The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-e
 | Value | Default | Purpose |
 |---|---|---|
 | `pixie.mode` | `external` | `external` or `standalone-pem` |
-| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.22-beta.4` | Standalone PEM image |
+| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.5` | Standalone PEM image |
 | `pixie.standalonePem.tableStoreLimitMB` | `384` | Table store memory limit (MiB) |
 | `pixie.standalonePem.bpfLoopLimit` | `41` | Stirling BPF loop limit |
 | `pixie.standalonePem.startupTracepointsConfigMap` | `""` | Optional ConfigMap with `tracepoints.json` |
@@ -80,6 +80,12 @@ The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-e
 | `clickhouse.enabled` | `true` | ClickHouse and its certificates |
 | `kubescape.enabled` | `true` | Sensor and default rules |
 | `aedx.enabled` | `true` | `adaptive-export` and `dx-daemon` |
+| `wipeState.generation` | `""` | Non-empty token to trigger a one-shot state reset Job (recorded durably in `pl/soc-wipe-state-ledger`; same value is a no-op) |
+| `wipeState.recorded` | `false` | Must be `true` when `wipeState.generation` is set (confirms Step 1 cluster/DB record is saved outside the cluster) |
+| `wipeState.maxDatabaseGiB` | `10` | Refuse to drop `forensic_db` if `bytes_on_disk` exceeds this limit (GiB) |
+| `wipeState.forensicDb` | `true` | Drop only `forensic_db`, then restart `adaptive-export` before `dx-daemon` |
+| `wipeState.pixieMetadata` | `true` | Wipe `vizier-metadata` PebbleDB and restart Vizier components (or `vizier-pem` in `standalone-pem` mode) |
+| `wipeState.learnedProfiles` | `false` | Delete learned `ContainerProfile`s and non-`User` `RuntimeProfile`s |
 
 ## Uninstall
 

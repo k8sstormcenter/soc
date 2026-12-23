@@ -75,6 +75,28 @@ subjects:
   name: default
   namespace: pl
 ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pixie-vizier-workload-profile-reader
+rules:
+- apiGroups: ["profiles.sbob"]
+  resources: ["runtimeprofiles"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pixie-vizier-workload-profile-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pixie-vizier-workload-profile-reader
+subjects:
+- kind: ServiceAccount
+  name: metadata-service-account
+  namespace: pl
+---
 {{- end }}
 # adaptive-export: node-local forensic capture operator. DaemonSet so each pod
 # queries its own node's vizier-pem (pem-direct). Secret seeded per-cluster.
@@ -99,6 +121,9 @@ spec:
               - {key: kubernetes.io/os, operator: In, values: [linux]}
       serviceAccountName: pl-adaptive-export-service-account
       imagePullSecrets: [{name: {{ .Values.aedx.adaptiveExport.pullSecret }}}]
+      {{- with .Values.aedx.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- if .Values.aedx.adaptiveExport.waitForClickhouse }}
       initContainers:
       - name: wait-for-clickhouse

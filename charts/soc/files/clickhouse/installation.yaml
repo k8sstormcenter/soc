@@ -44,6 +44,9 @@ spec:
       # bound total in-flight queries (default 100) so a burst can't peg the node;
       # the Live UI runs one query per widget, dx views have up to ~25 widgets
       max_concurrent_queries: "32"
+      mark_cache_size: "134217728"
+      uncompressed_cache_size: "67108864"
+      index_mark_cache_size: "67108864"
       # native protocol over TLS; logins by client-certificate CN. The views
       # read through it.
       tcp_port_secure: "9440"
@@ -70,12 +73,14 @@ spec:
       forensic_analyst/max_execution_time: "90"
       forensic_analyst/max_threads: "2"
       forensic_analyst/max_concurrent_queries_for_user: "24"
-      # Memory: the container limit is 6Gi and the server keeps ~90% of it.
-      # 24 concurrent analyst queries at 4 GB each is 96 GB of allowed
-      # allocation on a 5.4 GB server — one browser tab of auto-refreshing
-      # profile panels OOMKilled the container on 2026-09-10. A query that
-      # exceeds its cap fails with MEMORY_LIMIT_EXCEEDED; the server, every
-      # insert and every other query continue. The largest known view read
+      # Memory: default resources request 512Mi and limit 3Gi (~2.7 GiB
+      # max_server_memory_usage with bounded mark_cache_size=128Mi; raise
+      # clickhouse.resources.limits.memory to 6Gi on 16+ GiB nodes).
+      # 24 concurrent analyst queries at 4 GB each would vastly exceed the
+      # server limit — one browser tab of auto-refreshing profile panels
+      # OOMKilled the container on 2026-09-10. A query that exceeds its cap
+      # fails with MEMORY_LIMIT_EXCEEDED; the server, every insert and every
+      # other query continue. The largest known view read
       # (dx_profiles__latest over every generation) is 82 MiB.
       forensic_analyst/max_memory_usage: "536870912"
       forensic_analyst/max_memory_usage_for_user: "1073741824"
@@ -178,7 +183,7 @@ spec:
               memory: 512Mi
               cpu: 250m
             limits:
-              memory: 1536Mi
+              memory: 3Gi
               cpu: "1"
 
     volumeClaimTemplates:
