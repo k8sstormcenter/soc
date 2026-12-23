@@ -25,8 +25,8 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/vizier-pem_image
-      tag: 0.14.22-beta.3
-      digest: sha256:8674642dd84321b8e7fbb94261040042a3faac18e0ad97af162674744b6eefde
+      tag: 0.14.22-beta.4
+      digest: sha256:d3599df75ca1ed8e4e2fae0cf2e0b3d58b31acfaa48761f066bae3230ca0399a
     pullSecret: ""
     tableStoreLimitMB: 384
     bpfLoopLimit: 41
@@ -47,6 +47,7 @@ aedx:
       tag: 0.16.99-rc1
       digest: sha256:2945c3f49c93df620251fa39e97245f98dacd9717e8e60c04862cda9c3340a58
     pullSecret: adaptive-export-pull
+    waitForClickhouse: true
     clickhouseDsn: "ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db"
     resources:
       requests: {cpu: 100m, memory: 128Mi}

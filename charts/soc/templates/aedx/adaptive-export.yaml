@@ -99,6 +99,7 @@ spec:
               - {key: kubernetes.io/os, operator: In, values: [linux]}
       serviceAccountName: pl-adaptive-export-service-account
       imagePullSecrets: [{name: {{ .Values.aedx.adaptiveExport.pullSecret }}}]
+      {{- if .Values.aedx.adaptiveExport.waitForClickhouse }}
       initContainers:
       - name: wait-for-clickhouse
         image: {{ include "soc.hookImage" . }}
@@ -106,6 +107,7 @@ spec:
         resources:
           requests: {cpu: 10m, memory: 16Mi}
           limits: {cpu: 100m, memory: 64Mi}
+      {{- end }}
       containers:
       - name: adaptive-export
         image: {{ include "soc.image" .Values.aedx.adaptiveExport.image }}

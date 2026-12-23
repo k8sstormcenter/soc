@@ -219,7 +219,7 @@ func (h *rowsCaptureHandler) HandleRecord(ctx context.Context, r *types.Record) 
 
 func (h *rowsCaptureHandler) HandleDone(ctx context.Context) error { return nil }
 
-func execPxL(vz *pxapi.VizierClient, pxl string, timeout time.Duration) (map[string][][]string, map[string][]string, time.Duration, error) {
+func execPxLOnce(vz *pxapi.VizierClient, pxl string, timeout time.Duration) (map[string][][]string, map[string][]string, time.Duration, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	start := time.Now()
@@ -233,6 +233,23 @@ func execPxL(vz *pxapi.VizierClient, pxl string, timeout time.Duration) (map[str
 		return mux.tables, mux.cols, time.Since(start), err
 	}
 	return mux.tables, mux.cols, time.Since(start), nil
+}
+
+func execPxL(vz *pxapi.VizierClient, pxl string, timeout time.Duration) (map[string][][]string, map[string][]string, time.Duration, error) {
+	var (
+		tables map[string][][]string
+		cols   map[string][]string
+		dur    time.Duration
+		err    error
+	)
+	for attempt := 0; attempt < 3; attempt++ {
+		tables, cols, dur, err = execPxLOnce(vz, pxl, timeout)
+		if !isTransientCloudErr(err) {
+			return tables, cols, dur, err
+		}
+		time.Sleep(2 * time.Second)
+	}
+	return tables, cols, dur, err
 }
 
 type k8sPodList struct {
