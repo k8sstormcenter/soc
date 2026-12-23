@@ -12,6 +12,9 @@ bobAutoSBoB (suggest-only):
       bobctl suggest --available
   - Apply and bind explicitly when ready:
       bobctl apply -f <sbob.yaml> --bind <kind>/<name>
+  - This release ships bobctl v0.2.4-rc2. For out-of-cluster use (learn/suggest/apply),
+    download the matching CLI so it stays in sync with the deployed agent:
+      https://github.com/k8sstormcenter/bob/releases/download/v0.2.4-rc2/bobctl-linux-amd64
 {{- if and .Values.bobAutoSBoB.enabled (not .Values.bobAutoSBoB.image.repository) }}
   - Note: bobAutoSBoB.image.repository is empty, so only the ServiceAccount and RBAC were rendered. Set bobAutoSBoB.image.repository to enable the CronJob.
 {{- end }}

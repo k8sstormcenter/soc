@@ -23,6 +23,11 @@ bobAutoSBoB:
   schedule: "*/1 * * * *"
 
 bob-daemon:
+  bobAutoSBoB:
+    enabled: true
+    interval: 60s
+    maxDuration: 15m
+    schedule: "*/1 * * * *"
   nodeAgent:
     config:
       learningPeriod: 45s

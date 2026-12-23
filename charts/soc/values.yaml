@@ -135,6 +135,7 @@ bobAutoSBoB:
   enabled: false
   interval: 3h
   maxDuration: 24h
+  warmupDuration: 3h
   schedule: "*/15 * * * *"
   bindPrefix: ""
   bobctlPath: /usr/bin/bobctl

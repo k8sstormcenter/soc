@@ -1,5 +1,6 @@
-{{- if .Values.bobAutoSBoB.enabled }}
 {{- $bobVals := index .Values "bob-daemon" | default dict }}
+{{- $subAuto := $bobVals.bobAutoSBoB | default dict }}
+{{- if and .Values.bobAutoSBoB.enabled (not (and .Values.kubescape.enabled ($subAuto.enabled | default false))) }}
 {{- $bobNs := $bobVals.namespace | default "honey" }}
 {{- $bobNodeAgent := $bobVals.nodeAgent | default dict }}
 {{- $bobNodeImg := $bobNodeAgent.image | default dict }}
