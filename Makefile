@@ -95,18 +95,6 @@ vector: helm
 	kubectl wait --for=condition=Ready pod -l app.kubernetes.io/name=vector  -n honey --timeout=5m 
 
 
-.PHONY: update-clickhouse
-update-clickhouse:
-	@echo "this is a mock update, it corrupts the clickhouse app server in fact"
-	wget https://raw.githubusercontent.com/entlein/curing/refs/heads/main/kubernetes/server.yaml -O server.yaml
-	wget https://raw.githubusercontent.com/entlein/curing/refs/heads/main/kubernetes/client.yaml -O client.yaml
-	wget https://raw.githubusercontent.com/k8sstormcenter/bobctl/refs/heads/main/testdata/parameterstudy/curing/bobcuringclient.yaml -O clientbob.yaml
-	wget https://raw.githubusercontent.com/k8sstormcenter/bobctl/refs/heads/main/testdata/parameterstudy/curing/bobcuringserver.yaml -O serverbob.yaml
-	kubectl create ns cure
-	kubectl -n cure apply -f server.yaml
-	kubectl -n cure apply -f serverbob.yaml
-	kubectl -n click apply -f client.yaml
-	kubectl -n click apply -f clientbob.yaml
 
 
 
