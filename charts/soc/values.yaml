@@ -41,6 +41,10 @@ pixie:
 # (docs/install-helm.md).
 aedx:
   enabled: true
+  # Shared tolerations applied to BOTH adaptive-export and dx-daemon so
+  # dx-daemon never schedules onto a tainted node without a local
+  # adaptive-export.
+  tolerations: []
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
@@ -63,7 +67,7 @@ aedx:
     staticWindowSeconds: 0
     resources:
       requests: {cpu: 50m, memory: 128Mi}
-      limits: {cpu: "1", memory: 768Mi}
+      limits: {cpu: "1", memory: 1536Mi}
 
 clusterDomain: cluster.local
 
@@ -163,10 +167,15 @@ bobAutoSBoB:
 
 # Declarative one-shot state reset. Set generation to a non-empty token
 # (e.g. "2026-12-23-clean1") to wipe previous state once for that generation;
-# subsequent upgrades with the same generation are a no-op because the Job name
-# hashes generation.
+# completion is recorded in ConfigMap pl/soc-wipe-state-ledger (survives Job
+# deletion, retries, and chart upgrades).
 wipeState:
   generation: ""
+  # Safety acknowledgement: must be set to true when generation is non-empty
+  # (confirming Step 1 cluster/DB record has been saved outside the cluster).
+  recorded: false
+  # Refuse to drop forensic_db if bytes_on_disk exceeds this cap (GiB).
+  maxDatabaseGiB: 10
   # Drops ONLY forensic_db (never touches other databases like scan_*), while
   # adaptive-export and dx-daemon are paused, then starts AE first to recreate
   # every table and view cleanly before starting dx-daemon.

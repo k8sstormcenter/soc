@@ -1,4 +1,5 @@
 {{- if .Values.wipeState.generation }}
+{{- if not .Values.wipeState.recorded }}{{- fail "wipeState.generation requires wipeState.recorded=true (save Step 1 cluster/DB record outside the cluster first)" }}{{- end }}
 {{- $genHash := (.Values.wipeState.generation | toString | sha256sum | trunc 8) }}
 apiVersion: v1
 kind: ServiceAccount
@@ -18,6 +19,13 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["soc-wipe-state-ledger"]
+    verbs: ["get", "patch", "update"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -64,7 +72,7 @@ roleRef:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ .Release.Name }}-wipe-state
+  name: {{ .Release.Name }}-wipe-state-ch-{{ $genHash }}
   namespace: clickhouse
 rules:
   - apiGroups: [""]
@@ -80,11 +88,15 @@ rules:
     resources: ["secrets"]
     resourceNames: ["soc-schema-clickhouse-tls"]
     verbs: ["get"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings"]
+    resourceNames: ["{{ .Release.Name }}-wipe-state-ch-{{ $genHash }}"]
+    verbs: ["delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ .Release.Name }}-wipe-state
+  name: {{ .Release.Name }}-wipe-state-ch-{{ $genHash }}
   namespace: clickhouse
 subjects:
   - kind: ServiceAccount
@@ -93,7 +105,7 @@ subjects:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ .Release.Name }}-wipe-state
+  name: {{ .Release.Name }}-wipe-state-ch-{{ $genHash }}
 {{- end }}
 {{- if .Values.wipeState.learnedProfiles }}
 ---
@@ -147,9 +159,67 @@ spec:
             - |
               set -eu
 
+              WIPE_GEN={{ .Values.wipeState.generation | quote }}
+              MAX_DB_GIB={{ .Values.wipeState.maxDatabaseGiB | default 10 | int }}
+              MAX_DB_BYTES=$((MAX_DB_GIB * 1073741824))
               PAUSED_KEY="soc.k8sstormcenter.com/wipe-paused"
               PAUSED_KEY_JSON="soc.k8sstormcenter.com~1wipe-paused"
               RESUMED=0
+
+              cleanup_ch_rbac() {
+                {{- if .Values.clickhouse.enabled }}
+                kubectl -n clickhouse delete rolebinding,role "{{ .Release.Name }}-wipe-state-ch-{{ $genHash }}" --ignore-not-found >/dev/null 2>&1 || true
+                {{- end }}
+              }
+
+              ledger_has() {
+                field="$1"
+                vals="$(kubectl -n pl get cm soc-wipe-state-ledger -o jsonpath="{.data.${field}}" 2>/dev/null || true)"
+                printf '%s\n' "$vals" | grep -Fxq "$WIPE_GEN"
+              }
+
+              record_ledger() {
+                field="$1"
+                cur_db="$(kubectl -n pl get cm soc-wipe-state-ledger -o jsonpath='{.data.db_wiped}' 2>/dev/null || true)"
+                cur_done="$(kubectl -n pl get cm soc-wipe-state-ledger -o jsonpath='{.data.completed}' 2>/dev/null || true)"
+                if [ "$field" = "db_wiped" ]; then
+                  if ! printf '%s\n' "$cur_db" | grep -Fxq "$WIPE_GEN"; then
+                    cur_db="${cur_db:+${cur_db}
+              }${WIPE_GEN}"
+                  fi
+                elif [ "$field" = "completed" ]; then
+                  if ! printf '%s\n' "$cur_done" | grep -Fxq "$WIPE_GEN"; then
+                    cur_done="${cur_done:+${cur_done}
+              }${WIPE_GEN}"
+                  fi
+                fi
+                {
+                  echo "apiVersion: v1"
+                  echo "kind: ConfigMap"
+                  echo "metadata:"
+                  echo "  name: soc-wipe-state-ledger"
+                  echo "  namespace: pl"
+                  echo "  annotations:"
+                  echo '    helm.sh/resource-policy: "keep"'
+                  echo '    resources.gardener.cloud/keep-object: "true"'
+                  echo "data:"
+                  echo "  db_wiped: |"
+                  if [ -n "$cur_db" ]; then
+                    printf '%s\n' "$cur_db" | sed 's/^/    /'
+                  fi
+                  echo "  completed: |"
+                  if [ -n "$cur_done" ]; then
+                    printf '%s\n' "$cur_done" | sed 's/^/    /'
+                  fi
+                } | kubectl -n pl apply -f -
+              }
+
+              DONE="$(kubectl -n pl get cm soc-wipe-state-ledger -o jsonpath='{.data.completed}' 2>/dev/null || true)"
+              if printf '%s\n' "$DONE" | grep -Fxq "$WIPE_GEN"; then
+                echo "wipeState generation $WIPE_GEN already recorded in pl/soc-wipe-state-ledger; nothing to do."
+                cleanup_ch_rbac
+                exit 0
+              fi
 
               remove_pause() {
                 ns="$1"
@@ -162,9 +232,16 @@ spec:
               }
 
               resume_daemons() {
+                cleanup_ch_rbac
                 if [ "$RESUMED" -eq 0 ]; then
                   RESUMED=1
                   echo "Resuming daemonsets (trap safety)..."
+                  if kubectl -n pl get sts/vizier-metadata >/dev/null 2>&1; then
+                    reps="$(kubectl -n pl get sts/vizier-metadata -o jsonpath='{.spec.replicas}' 2>/dev/null || echo 1)"
+                    if [ "$reps" = "0" ]; then
+                      kubectl -n pl scale sts/vizier-metadata --replicas=1 >/dev/null 2>&1 || true
+                    fi
+                  fi
                   remove_pause pl adaptive-export
                   remove_pause honey dx-daemon
                 fi
@@ -201,18 +278,35 @@ spec:
               pause_ds pl adaptive-export "name=adaptive-export"
 
               {{- if and .Values.wipeState.forensicDb .Values.clickhouse.enabled }}
-              echo "Step 2: Dropping forensic_db in ClickHouse..."
-              CH_POD="$(kubectl -n clickhouse get pods -l clickhouse.altinity.com/Ready=yes -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
-              if [ -z "$CH_POD" ]; then
-                CH_POD="$(kubectl -n clickhouse get pods -l clickhouse.altinity.com/app=chop -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+              if ledger_has db_wiped; then
+                echo "Step 2: forensic_db already wiped for generation $WIPE_GEN (pl/soc-wipe-state-ledger); skipping DROP DATABASE."
+                cleanup_ch_rbac
+              else
+                echo "Step 2: Dropping forensic_db in ClickHouse..."
+                CH_POD="$(kubectl -n clickhouse get pods -l clickhouse.altinity.com/Ready=yes -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+                if [ -z "$CH_POD" ]; then
+                  CH_POD="$(kubectl -n clickhouse get pods -l clickhouse.altinity.com/app=chop -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+                fi
+                if [ -z "$CH_POD" ]; then
+                  echo "ERROR: no running ClickHouse pod found in clickhouse namespace" >&2
+                  exit 1
+                fi
+                echo "Using ClickHouse pod: $CH_POD"
+                BYTES="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client --query "SELECT toUInt64(coalesce(sum(bytes_on_disk), 0)) FROM system.parts WHERE database = 'forensic_db'" | tr -d '[:space:]')"
+                if [ -z "$BYTES" ]; then
+                  echo "ERROR: could not determine forensic_db size on disk" >&2
+                  exit 1
+                fi
+                echo "forensic_db bytes_on_disk=${BYTES} (max allowed: ${MAX_DB_BYTES} = ${MAX_DB_GIB} GiB)"
+                if [ "$BYTES" -gt "$MAX_DB_BYTES" ]; then
+                  echo "ERROR: forensic_db size (${BYTES} bytes) exceeds wipeState.maxDatabaseGiB (${MAX_DB_GIB} GiB); refusing to drop" >&2
+                  exit 1
+                fi
+                kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS forensic_db SYNC"
+                echo "Dropped forensic_db (if it existed)"
+                record_ledger db_wiped
+                cleanup_ch_rbac
               fi
-              if [ -z "$CH_POD" ]; then
-                echo "ERROR: no running ClickHouse pod found in clickhouse namespace" >&2
-                exit 1
-              fi
-              echo "Using ClickHouse pod: $CH_POD"
-              kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS forensic_db SYNC"
-              echo "Dropped forensic_db (if it existed)"
               {{- end }}
 
               {{- if .Values.wipeState.pixieMetadata }}
@@ -321,7 +415,8 @@ spec:
                 kubectl -n honey rollout status ds/dx-daemon --timeout=180s
               fi
               RESUMED=1
-              echo "wipeState generation {{ .Values.wipeState.generation }} completed."
+              record_ledger completed
+              echo "wipeState generation $WIPE_GEN completed."
           env:
             - name: HOME
               value: /tmp

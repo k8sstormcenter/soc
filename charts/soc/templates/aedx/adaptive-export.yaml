@@ -121,6 +121,9 @@ spec:
               - {key: kubernetes.io/os, operator: In, values: [linux]}
       serviceAccountName: pl-adaptive-export-service-account
       imagePullSecrets: [{name: {{ .Values.aedx.adaptiveExport.pullSecret }}}]
+      {{- with .Values.aedx.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- if .Values.aedx.adaptiveExport.waitForClickhouse }}
       initContainers:
       - name: wait-for-clickhouse
