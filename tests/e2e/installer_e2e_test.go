@@ -89,7 +89,8 @@ func isTransientCloudErr(err error) bool {
 	msg := err.Error()
 	return strings.Contains(msg, "DeadlineExceeded") ||
 		strings.Contains(msg, "Unavailable") ||
-		strings.Contains(msg, "Auth middleware failed")
+		strings.Contains(msg, "Auth middleware failed") ||
+		strings.Contains(msg, "missing table metadata")
 }
 
 func hostHasKernelSymbol(sym string) bool {
