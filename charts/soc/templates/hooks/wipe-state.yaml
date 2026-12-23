@@ -400,17 +400,26 @@ spec:
 
               {{- if .Values.wipeState.learnedProfiles }}
               echo "Step 4: Deleting learned ContainerProfiles and non-User RuntimeProfiles..."
-              kubectl delete containerprofiles.spdx.softwarecomposition.kubescape.io -A --all --ignore-not-found
-              kubectl get runtimeprofiles.profiles.sbob -A \
-                -o jsonpath='{range .items[*]}{.metadata.namespace}{"|"}{.metadata.name}{"|"}{.metadata.annotations.profiles\.sbob/managed-by}{"|"}{.metadata.annotations.sbob/managed-by}{"|"}{.metadata.annotations.profiles\.sbob/status}{"\n"}{end}' \
-                | while IFS='|' read -r rp_ns rp_name managed_by managed_by_alt rp_status; do
-                    [ -z "$rp_name" ] && continue
-                    owner="${managed_by:-$managed_by_alt}"
-                    if [ "$owner" != "User" ] && [ -n "$rp_status" ]; then
-                      echo "Deleting learned RuntimeProfile ${rp_ns}/${rp_name} (managed-by=${owner:-none}, status=${rp_status})"
-                      kubectl -n "$rp_ns" delete runtimeprofiles.profiles.sbob "$rp_name" --ignore-not-found
-                    fi
-                  done
+              if kubectl api-resources --api-group=spdx.softwarecomposition.kubescape.io -o name 2>/dev/null | grep -qx 'containerprofiles.spdx.softwarecomposition.kubescape.io'; then
+                kubectl delete containerprofiles.spdx.softwarecomposition.kubescape.io -A --all --ignore-not-found
+              else
+                echo "CRD containerprofiles.spdx.softwarecomposition.kubescape.io not installed; skipping"
+              fi
+              if kubectl api-resources --api-group=profiles.sbob -o name 2>/dev/null | grep -qx 'runtimeprofiles.profiles.sbob'; then
+                kubectl get runtimeprofiles.profiles.sbob -A \
+                  -o jsonpath='{range .items[*]}{.metadata.namespace}{"|"}{.metadata.name}{"|"}{.metadata.labels.app\.kubernetes\.io/managed-by}{"|"}{.metadata.annotations.profiles\.sbob/managed-by}{"|"}{.metadata.annotations.sbob/managed-by}{"|"}{.metadata.annotations.profiles\.sbob/status}{"|"}{.metadata.annotations.sbob/status}{"\n"}{end}' \
+                  | while IFS='|' read -r rp_ns rp_name lbl_managed managed_by managed_by_alt rp_status rp_status_alt; do
+                      [ -z "$rp_name" ] && continue
+                      owner="${lbl_managed:-${managed_by:-$managed_by_alt}}"
+                      eff_status="${rp_status:-$rp_status_alt}"
+                      if [ "$owner" != "User" ] && [ -n "$eff_status" ]; then
+                        echo "Deleting learned RuntimeProfile ${rp_ns}/${rp_name} (managed-by=${owner:-none}, status=${eff_status})"
+                        kubectl -n "$rp_ns" delete runtimeprofiles.profiles.sbob "$rp_name" --ignore-not-found
+                      fi
+                    done
+              else
+                echo "CRD runtimeprofiles.profiles.sbob not installed; skipping"
+              fi
               {{- end }}
 
               echo "Step 5: Resuming adaptive-export first..."
