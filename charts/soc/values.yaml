@@ -106,7 +106,7 @@ bob-daemon:
 
 # Suggest-only SBoB discovery; suggestions are NEVER auto-bound to workloads.
 bobAutoSBoB:
-  enabled: true
+  enabled: false
   warmupDuration: 3h
   schedule: "*/15 * * * *"
   excludeNamespaces:
