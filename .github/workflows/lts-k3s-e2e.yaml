@@ -36,7 +36,7 @@ env:
   PIXIE_OPERATOR_VERSION: "0.2.3-beta.1"
   PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
   PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
-  PXL_VIEWS_REF: "fix/pxl-sbob-clickhouse-column-projection"
+  PXL_VIEWS_REF: "feat/pxl-kelvin-arrow-sbob"
   PXL_VIEWS_FALLBACK_REF: "channel/beta"
 
 jobs:
