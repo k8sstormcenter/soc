@@ -44,6 +44,9 @@ spec:
       # bound total in-flight queries (default 100) so a burst can't peg the node;
       # the Live UI runs one query per widget, dx views have up to ~25 widgets
       max_concurrent_queries: "32"
+      mark_cache_size: "134217728"
+      uncompressed_cache_size: "67108864"
+      index_mark_cache_size: "67108864"
       # native protocol over TLS; logins by client-certificate CN. The views
       # read through it.
       tcp_port_secure: "9440"

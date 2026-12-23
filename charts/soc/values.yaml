@@ -5,7 +5,7 @@ clickhouse:
       memory: 512Mi
       cpu: 250m
     limits:
-      memory: 1536Mi
+      memory: 3Gi
       cpu: "1"
   tls:
     # Validity of the ClickHouse certificates, and how many days before the end
