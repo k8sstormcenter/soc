@@ -104,7 +104,7 @@ subjects:
   - kind: ServiceAccount
     name: bob-auto-sbob
     namespace: {{ $bobNs }}
-{{- if and .Values.bobAutoSBoB.image.repository $repo }}
+{{- if $repo }}
 ---
 apiVersion: batch/v1
 kind: CronJob
