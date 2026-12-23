@@ -82,6 +82,17 @@ jobs:
         working-directory: tests/e2e
         run: go vet ./...
 
+      - name: Setup Node for Playwright UI E2E typecheck
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Typecheck Playwright UI E2E suite
+        working-directory: tests/ui-e2e
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+
   k3s-e2e-external:
     name: K3s E2E (All Tables, ClickHouse Objects & dx Views)
     runs-on: ubuntu-22.04
@@ -250,6 +261,35 @@ jobs:
         with:
           name: dx-view-perf-benchmark
           path: /tmp/dx-view-perf-benchmark.json
+          if-no-files-found: ignore
+
+      - name: Setup Node for Playwright UI E2E
+        if: ${{ inputs.pixie_mode != 'standalone-pem' && secrets.PX_DEBUG_API_KEY != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Playwright Browser UI E2E suite
+        if: ${{ inputs.pixie_mode != 'standalone-pem' && secrets.PX_DEBUG_API_KEY != '' }}
+        env:
+          PX_UI_BASE_URL: ${{ vars.PX_UI_BASE_URL || 'https://work.soc.k8sstormcenter.com' }}
+          PX_CLUSTER_NAME: "soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
+          PX_ADMIN_API_KEY: ${{ secrets.PIXIE_API_KEY }}
+          PX_DEBUG_API_KEY: ${{ secrets.PX_DEBUG_API_KEY }}
+        working-directory: tests/ui-e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm test
+
+      - name: Upload Playwright UI E2E report
+        if: ${{ always() && inputs.pixie_mode != 'standalone-pem' && secrets.PX_DEBUG_API_KEY != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: playwright-ui-e2e-report
+          path: |
+            tests/ui-e2e/playwright-report
+            tests/ui-e2e/test-results
           if-no-files-found: ignore
 
       - name: Verify idempotent second helm upgrade (zero restarts & zero spurious reconciles)

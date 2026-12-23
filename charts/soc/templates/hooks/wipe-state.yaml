@@ -150,6 +150,7 @@ spec:
     spec:
       serviceAccountName: {{ .Release.Name }}-wipe-state
       restartPolicy: OnFailure
+      terminationGracePeriodSeconds: 60
       containers:
         - name: wipe-state
           image: {{ include "soc.hookImage" . }}
@@ -246,7 +247,7 @@ spec:
                   remove_pause honey dx-daemon
                 fi
               }
-              trap resume_daemons EXIT
+              trap resume_daemons EXIT INT TERM
 
               pause_ds() {
                 ns="$1"
