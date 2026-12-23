@@ -48,8 +48,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-rc6
-      digest: sha256:a9ae80f53714aa84dc35247a7716716a58caa1efe3173beb9112a8f8794359a9
+      tag: 0.16.99-rc7
+      digest: sha256:8186356840e4085f19d6f659fe57ed572a3287c7d80e77ef577164deb41126d2
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     clickhouseDsn: "ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db"
@@ -59,8 +59,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-active-rc130-rc1
-      digest: sha256:b565f9c0fc8f1c06449b6792a42678fb4182677d700ebc35137d8868e6b83595
+      tag: 0.6.0-active-rc131-rc1
+      digest: sha256:54e41e8549ba870170758330d39b16e23945df6bab33bed46d716fe3171d781d
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
