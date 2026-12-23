@@ -174,14 +174,14 @@ spec:
 
               ledger_has() {
                 field="$1"
-                vals="$(kubectl -n pl get cm soc-wipe-state-ledger -o jsonpath="{.data.${field}}" 2>/dev/null || true)"
+                vals="$(kubectl -n pl get cm soc-wipe-state-ledger --ignore-not-found -o jsonpath="{.data.${field}}")"
                 printf '%s\n' "$vals" | grep -Fxq "$WIPE_GEN"
               }
 
               record_ledger() {
                 field="$1"
-                cur_db="$(kubectl -n pl get cm soc-wipe-state-ledger -o jsonpath='{.data.db_wiped}' 2>/dev/null || true)"
-                cur_done="$(kubectl -n pl get cm soc-wipe-state-ledger -o jsonpath='{.data.completed}' 2>/dev/null || true)"
+                cur_db="$(kubectl -n pl get cm soc-wipe-state-ledger --ignore-not-found -o jsonpath='{.data.db_wiped}')"
+                cur_done="$(kubectl -n pl get cm soc-wipe-state-ledger --ignore-not-found -o jsonpath='{.data.completed}')"
                 if [ "$field" = "db_wiped" ]; then
                   if ! printf '%s\n' "$cur_db" | grep -Fxq "$WIPE_GEN"; then
                     cur_db="${cur_db:+${cur_db}
@@ -214,7 +214,7 @@ spec:
                 } | kubectl -n pl apply -f -
               }
 
-              DONE="$(kubectl -n pl get cm soc-wipe-state-ledger -o jsonpath='{.data.completed}' 2>/dev/null || true)"
+              DONE="$(kubectl -n pl get cm soc-wipe-state-ledger --ignore-not-found -o jsonpath='{.data.completed}')"
               if printf '%s\n' "$DONE" | grep -Fxq "$WIPE_GEN"; then
                 echo "wipeState generation $WIPE_GEN already recorded in pl/soc-wipe-state-ledger; nothing to do."
                 cleanup_ch_rbac
@@ -302,9 +302,10 @@ spec:
                   echo "ERROR: forensic_db size (${BYTES} bytes) exceeds wipeState.maxDatabaseGiB (${MAX_DB_GIB} GiB); refusing to drop" >&2
                   exit 1
                 fi
+                # Write db_wiped BEFORE DROP so a failed ledger write aborts without data loss and retries never drop twice.
+                record_ledger db_wiped
                 kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS forensic_db SYNC"
                 echo "Dropped forensic_db (if it existed)"
-                record_ledger db_wiped
                 cleanup_ch_rbac
               fi
               {{- end }}
