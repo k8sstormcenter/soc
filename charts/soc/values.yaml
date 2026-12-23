@@ -160,3 +160,19 @@ bobAutoSBoB:
     tag: ""
     digest: ""
     pullPolicy: IfNotPresent
+
+# Declarative one-shot state reset. Set generation to a non-empty token
+# (e.g. "2026-12-23-clean1") to wipe previous state once for that generation;
+# subsequent upgrades with the same generation are a no-op because the Job name
+# hashes generation.
+wipeState:
+  generation: ""
+  # Drops ONLY forensic_db (never touches other databases like scan_*), while
+  # adaptive-export and dx-daemon are paused, then starts AE first to recreate
+  # every table and view cleanly before starting dx-daemon.
+  forensicDb: true
+  # Wipes vizier-metadata PebbleDB (/metadata/*) and restarts vizier-pem, kelvin,
+  # and vizier-query-broker so stale agents and orphaned tracepoints are purged.
+  pixieMetadata: true
+  # Deletes learned ContainerProfiles and non-User RuntimeProfiles when true.
+  learnedProfiles: false

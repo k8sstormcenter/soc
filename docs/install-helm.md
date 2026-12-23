@@ -80,6 +80,10 @@ The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-e
 | `clickhouse.enabled` | `true` | ClickHouse and its certificates |
 | `kubescape.enabled` | `true` | Sensor and default rules |
 | `aedx.enabled` | `true` | `adaptive-export` and `dx-daemon` |
+| `wipeState.generation` | `""` | Non-empty token to trigger a one-shot state reset Job (same value is a no-op) |
+| `wipeState.forensicDb` | `true` | Drop only `forensic_db`, then restart `adaptive-export` before `dx-daemon` |
+| `wipeState.pixieMetadata` | `true` | Wipe `vizier-metadata` PebbleDB and restart Vizier components (or `vizier-pem` in `standalone-pem` mode) |
+| `wipeState.learnedProfiles` | `false` | Delete learned `ContainerProfile`s and non-`User` `RuntimeProfile`s |
 
 ## Uninstall
 
