@@ -33,6 +33,11 @@ on:
         required: false
         default: true
         type: boolean
+      target_ref:
+        description: "Branch or tag containing sets/ and charts/soc"
+        required: false
+        default: lts
+        type: string
 
 permissions:
   contents: read
@@ -43,6 +48,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_ref || 'lts' }}
 
       - uses: azure/setup-helm@v4
         with:
