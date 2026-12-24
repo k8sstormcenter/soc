@@ -75,13 +75,17 @@ subjects:
   name: default
   namespace: pl
 ---
+{{- if .Values.pixie.workloadProfiles.enabled }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: pixie-vizier-workload-profile-reader
 rules:
 - apiGroups: ["profiles.sbob"]
-  resources: ["runtimeprofiles"]
+  resources: ["runtimeprofiles", "rogueartifacts"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["spdx.softwarecomposition.kubescape.io"]
+  resources: ["containerprofiles"]
   verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -97,6 +101,7 @@ subjects:
   name: metadata-service-account
   namespace: pl
 ---
+{{- end }}
 {{- end }}
 # adaptive-export: node-local forensic capture operator. DaemonSet so each pod
 # queries its own node's vizier-pem (pem-direct). Secret seeded per-cluster.

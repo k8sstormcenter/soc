@@ -77,6 +77,16 @@ jobs:
           helm template soc charts/soc -n honey -f tests/e2e/values-ci-standalone-pem.yaml > /tmp/soc-standalone-pem.yaml
           test -s /tmp/soc-external.yaml
           test -s /tmp/soc-standalone-pem.yaml
+          CRONJOB_CNT="$(grep -c '^kind: CronJob$' /tmp/soc-external.yaml || true)"
+          echo "external CronJob count: ${CRONJOB_CNT}"
+          test "${CRONJOB_CNT}" -eq 1
+          grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-external.yaml
+          ! grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-standalone-pem.yaml
+          if helm template soc charts/soc -n honey --set bobAutoSBoB.enabled=true >/dev/null 2>&1; then
+            echo "::error::Expected top-level bobAutoSBoB.enabled=true to fail fast!"
+            exit 1
+          fi
+          echo "Verified single CronJob, workload profile RBAC gating, and top-level bobAutoSBoB fail-fast guard."
 
       - name: Vet and run offline unit tests on E2E Go suite
         working-directory: tests/e2e
@@ -195,9 +205,9 @@ jobs:
           VALUES_FILE="tests/e2e/values-ci-external.yaml"
           if [ "$MODE" = "standalone-pem" ]; then VALUES_FILE="tests/e2e/values-ci-standalone-pem.yaml"; fi
           BOB_AUTO_IMG_ARGS=()
-          if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
-          if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
-          if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bob-daemon.bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bob-daemon.bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bob-daemon.bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
           helm upgrade --install soc charts/soc -n honey \
             -f "$VALUES_FILE" \
             "${BOB_AUTO_IMG_ARGS[@]}" \
@@ -325,9 +335,9 @@ jobs:
           snapshot_pods > /tmp/pods-before.txt
 
           BOB_AUTO_IMG_ARGS=()
-          if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
-          if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
-          if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bob-daemon.bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bob-daemon.bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bob-daemon.bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
           helm upgrade --install soc charts/soc -n honey \
             -f tests/e2e/values-ci-external.yaml \
             "${BOB_AUTO_IMG_ARGS[@]}" \

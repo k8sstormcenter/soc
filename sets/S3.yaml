@@ -1,0 +1,39 @@
+set: S3
+status: draft
+sbob_go_ref: v0.9.2
+components:
+  vizier:
+    version: 0.14.23-beta.5
+    operator_version: 0.2.3-beta.4
+  cloud_ui:
+    tag: 0.0.110-beta.3
+    commit: 9975eebfd2413c7d89c82020d66ec54bab02f4ef
+  adaptive_export:
+    repository: docker.io/tanzeee/adaptive-export
+    tag: ""
+    digest: ""
+  dx_daemon:
+    repository: docker.io/tanzeee/dx-daemon
+    tag: ""
+    digest: ""
+  bob_daemon:
+    chart: 1.41.0-duckling291-rc2
+    image_tag: v0.1.0-lts291-6bdf8793
+    storage_tag: m3-fa151f35-lts291
+    build_tags: "directalerts shadowepochs"
+  bobctl:
+    version: v0.2.4-rc6
+    sha256_amd64: e3b2feeb73fcec4f130ea2ec65b4410041f765499739471a559d56133a8be03c
+    sha256_arm64: 4d5cb9c85b067cf20e98a8854c716591b1fcadf4ea9575fe55c451d9a5faaa76
+contracts:
+  schema_tsv_sha256: ""
+  redaction_contract_sha256: ""
+  golden_fragments_sha256: ""
+  golden_alerts_sha256: ""
+target_clusters:
+  - ci-k3s
+  - multi-node-k3s
+  - app-onboarding
+  - edge-sensor
+  - hosted-ch
+promote_eligible: false
