@@ -4,17 +4,13 @@ ClickHouse defaults:
   - System logs: processors_profile_log, trace_log, asynchronous_metric_log, and metric_log disabled; part_log and query_log retain 3 days (TTL).
   - Read profile: dx_reader uses the dedicated dx_reader profile (readonly=2, allow_ddl=0, max_execution_time=60s, max_threads=2, max_concurrent_queries_for_user=16, max_memory_usage=1.5GB, max_memory_usage_for_user=2GB).
 
-bobAutoSBoB (suggest-only):
-  - Enabled: {{ .Values.bobAutoSBoB.enabled }}
-  - Warmup duration: {{ .Values.bobAutoSBoB.warmupDuration }}
-  - Suggestions are NEVER auto-bound to workloads (enforced by RBAC: no Deployment/StatefulSet/DaemonSet patch permissions).
+{{- $bobVals := index .Values "bob-daemon" | default dict }}
+{{- $subAuto := $bobVals.bobAutoSBoB | default dict }}
+bob-daemon.bobAutoSBoB (conservative fragmented auto-bind):
+  - Enabled: {{ $subAuto.enabled | default false }}
+  - Host profiles: {{ $subAuto.hostProfiles | default false }}
+  - Schedule: {{ $subAuto.schedule | default "*/15 * * * *" }}
   - Review available suggestions:
       bobctl suggest --available
   - Apply and bind explicitly when ready:
       bobctl apply -f <sbob.yaml> --bind <kind>/<name>
-  - This release ships bobctl v0.2.4-rc2. For out-of-cluster use (learn/suggest/apply),
-    download the matching CLI so it stays in sync with the deployed agent:
-      https://github.com/k8sstormcenter/bob/releases/download/v0.2.4-rc2/bobctl-linux-amd64
-{{- if and .Values.bobAutoSBoB.enabled (not .Values.bobAutoSBoB.image.repository) }}
-  - Note: bobAutoSBoB.image.repository is empty, so only the ServiceAccount and RBAC were rendered. Set bobAutoSBoB.image.repository to enable the CronJob.
-{{- end }}

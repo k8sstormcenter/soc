@@ -5,7 +5,7 @@ clickhouse:
       memory: 512Mi
       cpu: 250m
     limits:
-      memory: 3Gi
+      memory: 4Gi
       cpu: "1"
   tls:
     # Validity of the ClickHouse certificates, and how many days before the end
@@ -22,6 +22,8 @@ kubescape:
 pixie:
   mode: external
   cloudEndpoint: ""
+  workloadProfiles:
+    enabled: true
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/vizier-pem_image
@@ -133,6 +135,28 @@ bob-daemon:
       - name: ENABLE_PROFILER
         value: "1"
   bobAutoSBoB:
+    enabled: false
+    hostProfiles: false
+    hostClass: ""
+    maxOverlays: 3
+    interval: 3h
+    maxDuration: 24h
+    schedule: "*/15 * * * *"
+    bindPrefix: ""
+    bobctlPath: /usr/bin/bobctl
+    excludeNamespaces:
+      - kube-system
+      - local-path-storage
+      - honey
+      - clickhouse
+      - pl
+      - px-operator
+    includeNamespaces: []
+    image:
+      repository: ""
+      tag: ""
+      digest: ""
+      pullPolicy: IfNotPresent
     resources:
       requests:
         cpu: 50m
@@ -140,30 +164,6 @@ bob-daemon:
       limits:
         cpu: 500m
         memory: 1Gi
-
-# Conservative fragmented SBoB auto-bind (disabled by default; enable with
-# bobAutoSBoB.enabled=true and an image providing /usr/bin/bob-auto-sbob).
-bobAutoSBoB:
-  enabled: false
-  interval: 3h
-  maxDuration: 24h
-  warmupDuration: 3h
-  schedule: "*/15 * * * *"
-  bindPrefix: ""
-  bobctlPath: /usr/bin/bobctl
-  excludeNamespaces:
-    - kube-system
-    - local-path-storage
-    - honey
-    - clickhouse
-    - pl
-    - px-operator
-  includeNamespaces: []
-  image:
-    repository: ""
-    tag: ""
-    digest: ""
-    pullPolicy: IfNotPresent
 
 # Declarative one-shot state reset. Set generation to a non-empty token
 # (e.g. "2026-12-23-clean1") to wipe previous state once for that generation;

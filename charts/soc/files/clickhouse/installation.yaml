@@ -73,7 +73,7 @@ spec:
       forensic_analyst/max_execution_time: "90"
       forensic_analyst/max_threads: "2"
       forensic_analyst/max_concurrent_queries_for_user: "24"
-      # Memory: default resources request 512Mi and limit 3Gi (~2.7 GiB
+      # Memory: default resources request 512Mi and limit 4Gi (~3.6 GiB
       # max_server_memory_usage with bounded mark_cache_size=128Mi; raise
       # clickhouse.resources.limits.memory to 6Gi on 16+ GiB nodes).
       # 24 concurrent analyst queries at 4 GB each would vastly exceed the

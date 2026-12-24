@@ -1,0 +1,126 @@
+name: Candidate Set Dispatch & Contract Check
+
+on:
+  repository_dispatch:
+    types:
+      - agent-candidate-ready
+      - bobctl-candidate-ready
+      - aedx-candidate-ready
+      - pixie-candidate-ready
+      - candidate-set-verify
+      - kpi-regression
+  workflow_dispatch:
+    inputs:
+      event_type:
+        description: "Simulated dispatch event type for dry-run practice"
+        required: true
+        default: candidate-set-verify
+        type: choice
+        options:
+          - agent-candidate-ready
+          - bobctl-candidate-ready
+          - aedx-candidate-ready
+          - pixie-candidate-ready
+          - candidate-set-verify
+          - kpi-regression
+      set_file:
+        description: "Path to candidate lockset YAML"
+        required: false
+        default: sets/S3.yaml
+        type: string
+      dry_run:
+        description: "Validate schema & contracts only (never promote)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  validate-dispatch:
+    name: Validate Candidate Payload & Lockset Contracts
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Validate dispatch payload schema & routing
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_ACTION: ${{ github.event.action }}
+          DISPATCH_PAYLOAD: ${{ toJson(github.event.client_payload) }}
+          INPUT_EVENT: ${{ inputs.event_type }}
+          SET_FILE: ${{ inputs.set_file || 'sets/S3.yaml' }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import yaml
+
+          REQUIRED = {
+              "agent-candidate-ready": ("image_tag", "agent_digest", "sbob_go_ref", "source_sha"),
+              "bobctl-candidate-ready": ("version", "sha256_amd64", "sha256_arm64", "sbob_go_ref"),
+              "aedx-candidate-ready": ("ae_tag", "ae_digest", "dxd_tag", "dxd_digest", "schema_tsv_sha256"),
+              "pixie-candidate-ready": ("vizier_version", "operator_version", "cloud_tag", "cloud_sha"),
+              "candidate-set-verify": ("set", "target_clusters", "promote_eligible"),
+              "kpi-regression": ("set", "cluster", "check_code", "metric", "owner_agent", "owner_repo"),
+          }
+
+          import pathlib
+          event_name = os.environ["EVENT_NAME"]
+          ev_type = os.environ["DISPATCH_ACTION"] if event_name == "repository_dispatch" else os.environ["INPUT_EVENT"]
+          print(f"event_name={event_name} event_type={ev_type} dry_run={os.environ.get('DRY_RUN')}")
+
+          if ev_type not in REQUIRED:
+              print(f"::error::Unknown event_type: {ev_type}", file=sys.stderr)
+              sys.exit(1)
+
+          if event_name == "repository_dispatch":
+              payload = json.loads(os.environ.get("DISPATCH_PAYLOAD") or "{}")
+              missing_or_empty = [
+                  k for k in REQUIRED[ev_type]
+                  if k not in payload or payload[k] is None or (isinstance(payload[k], str) and not payload[k].strip())
+              ]
+              if missing_or_empty:
+                  print(f"::error::{ev_type} missing or empty required payload field(s): {missing_or_empty}", file=sys.stderr)
+                  sys.exit(1)
+              if ev_type == "kpi-regression":
+                  print(f"ROUTE kpi-regression -> owner_agent={payload['owner_agent']} repo={payload['owner_repo']} check={payload['check_code']} metric={payload['metric']}")
+              else:
+                  print(f"PAYLOAD_OK {ev_type} keys={sorted(payload.keys())}")
+          else:
+              sets_root = pathlib.Path("sets").resolve()
+              set_path = pathlib.Path(os.environ["SET_FILE"]).resolve()
+              if sets_root not in set_path.parents or not set_path.is_file():
+                  print(f"::error::set_file must resolve to an existing file under sets/: {os.environ['SET_FILE']}", file=sys.stderr)
+                  sys.exit(1)
+              with set_path.open(encoding="utf-8") as f:
+                  lockset = yaml.safe_load(f)
+              for key in ("set", "sbob_go_ref", "components", "contracts", "target_clusters"):
+                  if key not in lockset:
+                      print(f"::error::{set_path} missing top-level key: {key}", file=sys.stderr)
+                      sys.exit(1)
+              print(f"LOCKSET_OK {set_path.name} set={lockset['set']} promote_eligible={lockset.get('promote_eligible')}")
+          PY
+
+      - name: Verify single bob-daemon.bobAutoSBoB & RBAC chart invariants
+        run: |
+          helm repo add altinity https://helm.altinity.com >/dev/null
+          helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts >/dev/null
+          helm dependency build charts/soc
+          helm template soc charts/soc -n honey -f tests/e2e/values-ci-external.yaml > /tmp/soc-ext.yaml
+          helm template soc charts/soc -n honey -f tests/e2e/values-ci-standalone-pem.yaml > /tmp/soc-standalone.yaml
+          test "$(grep -c '^kind: CronJob$' /tmp/soc-ext.yaml)" -eq 1
+          grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-ext.yaml
+          ! grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-standalone.yaml
+          if helm template soc charts/soc -n honey --set bobAutoSBoB.enabled=true >/dev/null 2>&1; then
+            echo "::error::Top-level bobAutoSBoB.enabled=true should fail fast"
+            exit 1
+          fi
+          echo "CONTRACT_INVARIANTS_OK"

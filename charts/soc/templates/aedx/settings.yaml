@@ -1,3 +1,6 @@
+{{- if hasKey .Values "bobAutoSBoB" }}
+{{- fail "Top-level bobAutoSBoB was removed; configure bob-daemon.bobAutoSBoB.* instead" }}
+{{- end }}
 {{- if and .Values.aedx.enabled (eq .Values.pixie.mode "external") }}
 {{- $online := lookup "v1" "Namespace" "" "kube-system" }}
 {{- if $online }}
