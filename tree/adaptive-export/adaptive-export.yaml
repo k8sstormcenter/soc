@@ -154,7 +154,7 @@ spec:
         # Convert any evidence table still on a plain MergeTree. Leader-only,
         # and a no-op once every table has been converted.
         - name: ADAPTIVE_MIGRATE_ENGINES
-          value: "true"
+          value: "false"
         - name: ADAPTIVE_RECONCILE
           value: "true"
         - name: DEPLOY_TRACEPOINTS
