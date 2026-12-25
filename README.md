@@ -94,8 +94,7 @@ export PIXIE_API_KEY=$(px api-key create -s -d soc)
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.19-anc10-bpf16 --pem_memory_request 2Gi --pem_memory_limit 4Gi \
-  --patches 'vizier-pem:{"spec":{"template":{"spec":{"containers":[{"name":"pem","args":["--stirling_bpf_loop_limit=41"]}]}}}}'
+px deploy --vizier_version 0.14.23-beta.8 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
 

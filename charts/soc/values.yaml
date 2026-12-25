@@ -27,11 +27,13 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/vizier-pem_image
-      tag: 0.14.23-beta.5
-      digest: sha256:ec2f5b9ad71df4d76af6a260e1a28ca61cefd5d5f4fe9debb1ab7df1c0b82d6c
+      tag: 0.14.23-beta.8
+      digest: sha256:93ef1ff4ffded9e5d01839e019dbba0153250384b47af32565ca17febe70c5ef
     pullSecret: ""
     tableStoreLimitMB: 384
-    bpfLoopLimit: 41
+    # Leave empty to let the PEM select the highest kernel-supported BPF loop tier automatically.
+    # Set a non-empty value to override --stirling_bpf_loop_limit.
+    bpfLoopLimit: ""
     enableTLSTracing: false
     startupTracepointsConfigMap: ""
     resources:
@@ -50,8 +52,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-rc8
-      digest: sha256:770899ae9357410331d9f32ee6e5202d88916c477a2fc7692411d2d306ad9907
+      tag: 0.16.99-rc13
+      digest: sha256:e7d7d6d5cde25e587aad12b1abe030fba2b89124ad407abcf370eee8b42d29b0
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     clickhouseDsn: "ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db"
@@ -61,8 +63,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-active-rc132-rc1
-      digest: sha256:2b6dc7866f46542a7d0730a4d1cb78bc982636c5d08190657f2d91d1d6758ea8
+      tag: 0.6.0-active-rc137-rc1
+      digest: sha256:888d00d65abd4ad6b4f512f7aa5feefaeb6527f82b7c47274d8b8f846560f93d
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
