@@ -144,26 +144,6 @@ bob-daemon:
   bobAutoSBoB:
     enabled: true
     hostProfiles: true
-    hostClass: ""
-    maxOverlays: 3
-    interval: 3h
-    maxDuration: 24h
-    schedule: "*/15 * * * *"
-    bindPrefix: ""
-    bobctlPath: /usr/bin/bobctl
-    excludeNamespaces:
-      - kube-system
-      - local-path-storage
-      - honey
-      - clickhouse
-      - pl
-      - px-operator
-    includeNamespaces: []
-    image:
-      repository: ""
-      tag: ""
-      digest: ""
-      pullPolicy: IfNotPresent
     resources:
       requests:
         cpu: 50m
