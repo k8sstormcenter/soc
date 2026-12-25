@@ -150,6 +150,7 @@ jobs:
       - name: Publish GitHub pre-release with SBOM
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('soc-{0}', needs.package-sign-sbom.outputs.version) }}
           FALLBACK_TAG: v0.1.0-bastion-${{ github.sha }}
         run: |
