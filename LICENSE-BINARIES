@@ -1,0 +1,32 @@
+First-Party Binary License Notice — All Rights Reserved
+
+Copyright (c) 2026 Entlein. All rights reserved.
+
+1. Proprietary Grant Reservation
+   All first-party compiled binaries, executables, container images, OCI
+   artifacts, and binary packages authored, compiled, or distributed by Entlein
+   that are not separately licensed under an open-source license in their own
+   source repository ("First-Party Binaries") are the proprietary property of
+   Entlein.
+
+   Except as expressly permitted in a separate written agreement with Entlein,
+   no license or right is granted to copy, reproduce, modify, merge, publish,
+   redistribute, sublicense, sell, lease, or offer as a hosted or managed
+   service any First-Party Binary, in whole or in part, nor to reverse
+   engineer, decompile, or disassemble any First-Party Binary except to the
+   limited extent that such activity is expressly permitted by mandatory
+   applicable law notwithstanding this limitation.
+
+2. Carve-Out for Repository Source Code
+   Original source code, Helm charts, manifests, scripts, schemas, and
+   documentation committed as source files in the k8sstormcenter/soc Git
+   repository are licensed separately under the Apache License, Version 2.0
+   (see LICENSE and LICENSE-APACHE).
+
+3. Preservation of External & Third-Party Open-Source Licenses
+   External or third-party binaries, container images, operating-system
+   packages, libraries, Helm dependency charts, and open-source components
+   referenced by deployment manifests or included within container images are
+   governed solely by their respective original upstream licenses. Nothing in
+   this notice restricts, modifies, or supersedes any rights granted to you by
+   the respective copyright holders under those original upstream licenses.

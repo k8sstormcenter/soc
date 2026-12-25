@@ -197,3 +197,11 @@ adaptive_attribution  redis/sh  R0002  n_anomalies:1846
 
 ... and many more (some unstable and subject to DDL changes)
 ```
+
+## License
+
+This repository uses a split license structure (see [LICENSE](LICENSE) and [NOTICE](NOTICE)):
+
+- **Repository Source Code:** Licensed under the [Apache License, Version 2.0](LICENSE-APACHE).
+- **First-Party Binaries & Container Images:** `Copyright (c) 2026 Entlein. All rights reserved.` (see [LICENSE-BINARIES](LICENSE-BINARIES)), unless a specific component is separately published under an open-source license in its own repository.
+- **External & Third-Party Binaries:** Retain their respective original upstream licenses in full.
