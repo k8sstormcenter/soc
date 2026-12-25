@@ -71,6 +71,8 @@ aedx:
     capturePolicy: "adaptive_base"
     staticExclude: ""
     staticWindowSeconds: 0
+    suspicion: "1"
+    requestEffect: "2"
     resources:
       requests: {cpu: 50m, memory: 128Mi}
       limits: {cpu: "1", memory: 1536Mi}

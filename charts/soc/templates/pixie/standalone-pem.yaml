@@ -111,7 +111,7 @@ spec:
           privileged: true
         volumeMounts:
         - {name: sys, mountPath: /sys, readOnly: true}
-        - {name: host-root, mountPath: /host, readOnly: true}
+        - {name: host-root, mountPath: /host, readOnly: true, mountPropagation: HostToContainer}
         - {name: tmp, mountPath: /tmp}
         {{- if .Values.clickhouse.enabled }}
         - {name: clickhouse-certs, mountPath: /clickhouse-certs, readOnly: true}
