@@ -137,8 +137,8 @@ bob-daemon:
       - name: ENABLE_PROFILER
         value: "1"
   bobAutoSBoB:
-    enabled: false
-    hostProfiles: false
+    enabled: true
+    hostProfiles: true
     hostClass: ""
     maxOverlays: 3
     interval: 3h
