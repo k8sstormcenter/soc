@@ -80,7 +80,9 @@ helm upgrade soc ./charts/soc -n soc --reuse-values \
   --set bob-daemon.bobAutoSBoB.maxDuration=3h
 ```
 
-Verify one hour later that `metadata.annotations["sbob/version"]` on existing host `RuntimeProfile`s has not incremented.
+Confirm CronJob `bob-auto-sbob` has `AUTO_SBOB_HOST_PROFILES=false` and `MAX_DURATION=3h`, wait until no pre-change `bob-auto-sbob` Job pod is running, and confirm the next `bob-auto-sbob` Job log does not emit `auto-sbob host profile reconcile complete` before opening the cluster to external traffic.
+
+Do **not** re-enable `hostProfiles=true` or raise `maxDuration` afterward on a non-isolated cluster, as the sensor continues recording in the background and re-enabling would fold intervening activity into the profile.
 
 ## TLS & CA
 
