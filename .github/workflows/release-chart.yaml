@@ -68,7 +68,14 @@ jobs:
           echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
           echo "Resolved SOC chart version: ${ver}"
 
-      - name: Login to ghcr.io
+      - name: Login to ghcr.io (docker/cosign)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to ghcr.io (helm)
         run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Package, push, sign, and attest SOC chart
@@ -78,8 +85,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/out /tmp/release-assets
-          # Package charts/soc directly (external dependency charts are referenced by Chart.yaml
-          # rather than bundled or re-attested here).
+          # Fetch declared Chart.yaml dependencies so helm package succeeds.
+          helm dependency update charts/soc
           helm package charts/soc --version "${CHART_VER}" -d /tmp/out
           tgz="/tmp/out/soc-${CHART_VER}.tgz"
           sbom="/tmp/release-assets/soc-${CHART_VER}.spdx.json"
@@ -97,8 +104,11 @@ jobs:
           echo "Signing ${oci_ref}"
           cosign sign --yes "${oci_ref}"
 
-          echo "Generating SPDX 2.3 SBOM for ${tgz}"
-          syft "${tgz}" -o "spdx-json=${sbom}"
+          echo "Generating SPDX 2.3 SBOM for charts/soc"
+          rm -rf /tmp/soc-sbom-src
+          cp -a charts/soc /tmp/soc-sbom-src
+          rm -rf /tmp/soc-sbom-src/charts /tmp/soc-sbom-src/Chart.lock
+          syft "dir:/tmp/soc-sbom-src" -o "spdx-json=${sbom}"
 
           echo "Attesting SPDX 2.3 SBOM on ${oci_ref}"
           cosign attest --yes \
