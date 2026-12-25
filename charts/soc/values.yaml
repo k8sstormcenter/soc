@@ -26,9 +26,9 @@ pixie:
     enabled: true
   standalonePem:
     image:
-      repository: ghcr.io/k8sstormcenter/vizier-pem_image
-      tag: 0.14.23-citadel-rc.4
-      digest: sha256:5916bb745596925296d482979bcff772f9a84c91ea5a02d4c33e486548a01c09
+      repository: ghcr.io/k8sstormcenter/pem-direct
+      tag: 0.1.0-rc.3
+      digest: sha256:d2399662f667dc319ca62336e2e38cf03ed00ab0614593b8e10d898ca1810a54
     pullSecret: ""
     tableStoreLimitMB: 384
     # Leave empty to let the PEM select the highest kernel-supported BPF loop tier automatically.
@@ -52,8 +52,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-citadel-rc1
-      digest: sha256:76d4f1a2fe4305cb2db09e06bcfde44be91d403da7d721c07ba66805bb5b1096
+      tag: 0.16.99-rc25
+      digest: sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     dentryWritesStanding: false
@@ -65,8 +65,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-citadel-rc1
-      digest: sha256:51f988270ac61762f0512d17d5c7b7e3ac97f2e1f7008d837126a9a168d19841
+      tag: 0.6.0-active-rc144-rc1
+      digest: sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
