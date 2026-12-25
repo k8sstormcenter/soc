@@ -115,6 +115,8 @@ spec:
         - {name: DX_PRECORRELATE_GRAPH, value: "1"}
         - {name: DX_NARROW_WINDOW_BEFORE_MS, value: "150"}
         - {name: DX_NARROW_WINDOW_AFTER_MS, value: "150"}
+        - {name: DX_SUSPICION, value: {{ .Values.aedx.dxDaemon.suspicion | default "1" | quote }}}
+        - {name: DX_REQUEST_EFFECT, value: {{ .Values.aedx.dxDaemon.requestEffect | default "2" | quote }}}
         # Read login to ClickHouse: the certificate below names the user.
         - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:8443/forensic_db"}
         readinessProbe:
