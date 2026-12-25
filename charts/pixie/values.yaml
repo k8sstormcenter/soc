@@ -1,4 +1,4 @@
-# Values for the Pixie fork's operator chart 0.2.3-beta.5 (external mode).
+# Values for the Pixie fork's operator chart 0.2.3-beta.4 (external mode).
 # Install before the soc chart (docs/install-helm.md) with:
 #   --set deployKey=<your deploy key>
 # Runtime defaults (including BPF loop limit for kernels 6.10+) live in k8s/vizier/.

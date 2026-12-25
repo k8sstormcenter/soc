@@ -50,7 +50,7 @@ Prerelease `-alpha.*` / `-beta.*` operator tags publish `pixie-operator-chart-<v
 python3 tests/e2e/seed_secrets.py
 
 helm upgrade --install pixie \
-  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-beta.5/pixie-operator-chart-0.2.3-beta.5.tgz \
+  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-beta.4/pixie-operator-chart-0.2.3-beta.4.tgz \
   -n pl -f charts/pixie/values.yaml --set customDeployKeySecret=pl-deploy-secrets
 kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m && \
   kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
