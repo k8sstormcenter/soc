@@ -521,6 +521,12 @@ func TestAllClickHouseObjects(t *testing.T) {
 	}
 	t.Logf("Found %d ClickHouse tables/views with BOTH event_time and hostname columns for Carnot testing", len(carnotTargets))
 
+	// Base tables intentionally carrying ClickHouse Map/Array columns that Carnot's
+	// scalar ClickHouseSourceNode does not ingest directly (queried via scalar SQL views).
+	carnotNonScalarAllowlist := map[string]string{
+		"dx_component_config": "contains Map(String, String) settings column; queried via scalar view",
+	}
+
 	t.Run("carnot_ch", func(t *testing.T) {
 		if isStandalonePEMMode() {
 			t.Skip("skipping Cloud/Broker test in standalone-pem mode")
@@ -529,6 +535,9 @@ func TestAllClickHouseObjects(t *testing.T) {
 		for _, o := range carnotTargets {
 			o := o
 			t.Run(o.Name, func(t *testing.T) {
+				if reason, skip := carnotNonScalarAllowlist[o.Name]; skip {
+					t.Skipf("skipping %s: %s", o.Name, reason)
+				}
 				pxl := fmt.Sprintf("import px; px.display(px.DataFrame('%s', clickhouse_dsn='%s', start_time='-5m').head(1))", o.Name, dsn)
 				rowsMap, _, dur, err := execPxL(vz, pxl, 60*time.Second)
 				if isTransientCloudErr(err) {
