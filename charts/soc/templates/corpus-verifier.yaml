@@ -1,0 +1,144 @@
+{{- if and .Values.corpusVerifier.enabled .Values.clickhouse.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-corpus-verifier-ch-tls
+  namespace: honey
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["soc-corpus-verifier-clickhouse-tls"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-corpus-verifier-ch-tls
+  namespace: honey
+subjects:
+  - kind: ServiceAccount
+    name: verifier
+    namespace: soc-corpus-check
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-corpus-verifier-ch-tls
+{{- end }}
+{{- if eq .Values.pixie.mode "external" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-corpus-verifier-vizier
+  namespace: pl
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "5"
+rules:
+  - apiGroups: ["px.dev"]
+    resources: ["viziers"]
+    resourceNames: ["pixie"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["vizier-query-broker"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    resourceNames: ["vizier-pem"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-corpus-verifier-vizier
+  namespace: pl
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "5"
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-setup
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-corpus-verifier-vizier
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-corpus-verifier-vizier
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "10"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ .Values.hooks.activeDeadlineSeconds }}
+  template:
+    spec:
+      serviceAccountName: {{ .Release.Name }}-setup
+      restartPolicy: Never
+      containers:
+        - name: reconcile-vizier-subjects
+          image: {{ include "soc.hookImage" . }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              WANT={{ .Values.corpusVerifier.enabled | quote }}
+              SUBJ="system:serviceaccount:soc-corpus-check:verifier"
+              BASE="system:serviceaccount:honey:dx-daemon,system:serviceaccount:pl:pl-adaptive-export-service-account"
+              if [ "$WANT" = "true" ]; then
+                TARGET="${BASE},${SUBJ}"
+              else
+                TARGET="${BASE}"
+              fi
+
+              if ! kubectl -n pl get vizier.px.dev pixie >/dev/null 2>&1; then
+                exit 0
+              fi
+
+              cur_qb="$(kubectl -n pl get vizier.px.dev pixie -o jsonpath='{.spec.patches.vizier-query-broker}')"
+              cur_pem="$(kubectl -n pl get vizier.px.dev pixie -o jsonpath='{.spec.patches.vizier-pem}')"
+
+              rewrite_subjects() {
+                raw="$1"
+                env_key="$2"
+                if [ -z "$raw" ]; then
+                  printf '%s' ""
+                  return
+                fi
+                printf '%s' "$raw" | sed "s|\"name\":\"${env_key}\",\"value\":\"[^\"]*\"|\"name\":\"${env_key}\",\"value\":\"${TARGET}\"|g"
+              }
+
+              new_qb="$(rewrite_subjects "$cur_qb" "PL_K8S_BOUND_SA_ALLOWED_SUBJECTS")"
+              new_pem="$(rewrite_subjects "$cur_pem" "PL_PEM_DIRECT_QUERY_ALLOWED_SUBJECTS")"
+
+              if [ "$new_qb" = "$cur_qb" ] && [ "$new_pem" = "$cur_pem" ]; then
+                echo "vizier/pixie allowed subjects already match corpusVerifier.enabled=$WANT"
+                exit 0
+              fi
+
+              esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+              patch="{\"spec\":{\"patches\":{\"vizier-query-broker\":\"$(esc "$new_qb")\",\"vizier-pem\":\"$(esc "$new_pem")\"}}}"
+              kubectl -n pl patch vizier.px.dev pixie --type=merge -p "$patch"
+              echo "patched vizier/pixie allowed subjects for corpusVerifier.enabled=$WANT"
+              kubectl -n pl rollout status deployment/vizier-query-broker --timeout=5m
+              kubectl -n pl rollout status daemonset/vizier-pem --timeout=5m
+          env:
+            - name: HOME
+              value: /tmp
+          {{- include "soc.podSecurity" . | nindent 10 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

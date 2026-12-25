@@ -12,7 +12,7 @@
     (dict "apiGroups" (list "apps") "resources" (list "daemonsets") "resourceNames" (list "vizier-pem") "verbs" (list "get" "patch"))
     (dict "apiGroups" (list "apps") "resources" (list "deployments") "resourceNames" (list "kelvin" "vizier-query-broker") "verbs" (list "get" "patch")))
   "honey" (list
-    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch"))
+    (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "get" "create" "patch" "delete"))
     (dict "apiGroups" (list "apps") "resources" (list "daemonsets") "resourceNames" (list "dx-daemon") "verbs" (list "get" "patch"))) }}
 {{- range $ns := list "clickhouse" "pl" "honey" }}
 ---
@@ -79,6 +79,8 @@ spec:
               value: {{ $.Values.clickhouse.tls.renewDays | quote }}
             - name: CLUSTER_DOMAIN
               value: {{ $.Values.clusterDomain | quote }}
+            - name: CORPUS_VERIFIER_ENABLED
+              value: {{ $.Values.corpusVerifier.enabled | quote }}
           {{- include "soc.podSecurity" $ | nindent 10 }}
           volumeMounts:
             - name: scripts

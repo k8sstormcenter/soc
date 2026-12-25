@@ -172,3 +172,8 @@ wipeState:
   pixieMetadata: true
   # Deletes learned ContainerProfiles and non-User RuntimeProfiles when true.
   learnedProfiles: false
+
+# Opt-in read-only verifier access for soc-corpus (ServiceAccount
+# system:serviceaccount:soc-corpus-check:verifier). Disabled by default.
+corpusVerifier:
+  enabled: false
