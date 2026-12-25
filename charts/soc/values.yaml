@@ -15,6 +15,15 @@ clickhouse:
 
 kubescape:
   enabled: true
+  # Citadel host-context signature rules (evaluated on both pods and nodes).
+  hostRules:
+    - R1000
+    - R1002
+    - R1005
+    - R1006
+    - R1007
+    - R1008
+    - R1015
 
 # Pixie telemetry collector mode:
 #   external       - connect to an existing Vizier Operator release in pl
@@ -27,8 +36,8 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/vizier-pem_image
-      tag: 0.14.23-beta.12
-      digest: sha256:a6c1aeebc91ca095ad90bfb51ecb1ac7501b5f787c4eba5e9fe2132b0d44c1a4
+      tag: 0.14.23-citadel-rc.1
+      digest: sha256:0d2a907133bb79a254b8184de4273348725f2e8566f1797b1b4e9d62b41043b1
     pullSecret: ""
     tableStoreLimitMB: 384
     # Leave empty to let the PEM select the highest kernel-supported BPF loop tier automatically.

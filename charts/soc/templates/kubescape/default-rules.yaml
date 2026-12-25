@@ -437,6 +437,10 @@ spec:
       severity: 8
       supportPolicy: false
       tags:
+      {{- if has "R1000" (.Values.kubescape.hostRules | default list) }}
+        - context:kubernetes
+        - context:host
+      {{- end }}
         - exec
         - signature
         - malicious
@@ -489,6 +493,10 @@ spec:
       severity: 10
       supportPolicy: false
       tags:
+      {{- if has "R1002" (.Values.kubescape.hostRules | default list) }}
+        - context:kubernetes
+        - context:host
+      {{- end }}
         - kmod
         - kernel
         - module
@@ -567,6 +575,10 @@ spec:
       severity: 8
       supportPolicy: false
       tags:
+      {{- if has "R1005" (.Values.kubescape.hostRules | default list) }}
+        - context:kubernetes
+        - context:host
+      {{- end }}
         - fileless
         - execution
         - malicious
@@ -593,6 +605,10 @@ spec:
       severity: 5
       supportPolicy: false
       tags:
+      {{- if has "R1006" (.Values.kubescape.hostRules | default list) }}
+        - context:kubernetes
+        - context:host
+      {{- end }}
         - unshare
         - escape
         - unshare
@@ -615,6 +631,10 @@ spec:
       severity: 10
       supportPolicy: false
       tags:
+      {{- if has "R1007" (.Values.kubescape.hostRules | default list) }}
+        - context:kubernetes
+        - context:host
+      {{- end }}
         - crypto
         - miners
         - malicious
@@ -681,6 +701,10 @@ spec:
       severity: 10
       supportPolicy: false
       tags:
+      {{- if has "R1008" (.Values.kubescape.hostRules | default list) }}
+        - context:kubernetes
+        - context:host
+      {{- end }}
         - network
         - crypto
         - miners
@@ -811,6 +835,10 @@ spec:
       severity: 5
       supportPolicy: false
       tags:
+      {{- if has "R1015" (.Values.kubescape.hostRules | default list) }}
+        - context:kubernetes
+        - context:host
+      {{- end }}
         - process
         - malicious
     - description: >-
