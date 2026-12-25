@@ -91,16 +91,25 @@ jobs:
           tgz="/tmp/out/soc-${CHART_VER}.tgz"
           sbom="/tmp/release-assets/soc-${CHART_VER}.spdx.json"
 
-          oci_repo="oci://ghcr.io/${OWNER}/charts"
+          # Publish under ghcr.io/<owner>/soc/charts to avoid colliding with
+          # the separate ghcr.io/<owner>/charts/soc package owned by another repo.
+          oci_repo="oci://ghcr.io/${OWNER}/soc/charts"
+          set +e
           push_out="$(helm push "${tgz}" "${oci_repo}" 2>&1)"
+          push_rc=$?
+          set -e
           echo "${push_out}"
+          if [ "${push_rc}" -ne 0 ]; then
+            echo "::error::helm push failed with exit code ${push_rc}"
+            exit "${push_rc}"
+          fi
           digest="$(echo "${push_out}" | awk '/^Digest:/ {print $2}' | tail -n 1)"
           if [ -z "${digest}" ]; then
             echo "::error::Failed to parse OCI digest from helm push output"
             exit 1
           fi
 
-          oci_ref="ghcr.io/${OWNER}/charts/soc@${digest}"
+          oci_ref="ghcr.io/${OWNER}/soc/charts/soc@${digest}"
           echo "Signing ${oci_ref}"
           cosign sign --yes "${oci_ref}"
 
