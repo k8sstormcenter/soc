@@ -63,6 +63,24 @@ kubectl -n honey rollout status ds/dx-daemon --timeout=10m
 
 The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-export-secrets` exist before installing in `external` mode.
 
+## Baseline Profile Learning (Clean Run)
+
+EVERY SBOB IS LEARNED IN A CLEAN RUN. HOST PROFILES TOO.
+IT IS OUR JOB TO GUARANTEE THAT EVERY SBOB WE USE IS CLEAN.
+NO CLEAN RUN, NO SBOB.
+
+Once the isolated baseline window (`24h` default for containers) ends:
+
+1. Run baseline learning only while the cluster is isolated from untrusted external traffic (no synthetic test/attack traffic).
+2. Before opening the cluster to external traffic, seal host profile learning so host profiles stop widening:
+
+```bash
+helm upgrade soc ./charts/soc -n soc --reuse-values \
+  --set bob-daemon.bobAutoSBoB.hostProfiles=false
+```
+
+Verify one hour later that `metadata.annotations["sbob/version"]` on existing host `RuntimeProfile`s has not incremented.
+
 ## TLS & CA
 
 `ensure-tls.sh` signs the ClickHouse server certificate and client certificates (`forensic_analyst`, `ingest_writer`, `dx_reader`) from one ephemeral CA whose key is discarded immediately. Client certificates carry `clientAuth` only, while `dx-daemon`'s `:9099` HTTPS endpoint receives a separate `serverAuth` leaf in `honey/dx-server-tls` (SANs for `dx-daemon.honey.svc.<clusterDomain>`, `dx-daemon.honey.svc`, `dx-daemon.honey`, `dx-daemon`, `localhost`, and `127.0.0.1`). The shared CA certificate is mounted from `pl/clickhouse-client-tls` (`ca.crt`) for `PL_P2_SCRUBBER_CA_FILE`.

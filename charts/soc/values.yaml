@@ -138,6 +138,9 @@ bob-daemon:
     env:
       - name: ENABLE_PROFILER
         value: "1"
+  # EVERY SBOB IS LEARNED IN A CLEAN RUN. HOST PROFILES TOO.
+  # IT IS OUR JOB TO GUARANTEE THAT EVERY SBOB WE USE IS CLEAN.
+  # NO CLEAN RUN, NO SBOB.
   bobAutoSBoB:
     enabled: true
     hostProfiles: true
