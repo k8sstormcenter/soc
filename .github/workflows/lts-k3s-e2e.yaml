@@ -82,6 +82,7 @@ jobs:
           test "${CRONJOB_CNT}" -eq 1
           grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-external.yaml
           ! grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-standalone-pem.yaml
+          ! grep -q 'kubescape.io/user-defined-profile' /tmp/soc-external.yaml /tmp/soc-standalone-pem.yaml
           if helm template soc charts/soc -n honey --set bobAutoSBoB.enabled=true >/dev/null 2>&1; then
             echo "::error::Expected top-level bobAutoSBoB.enabled=true to fail fast!"
             exit 1
@@ -92,7 +93,7 @@ jobs:
         working-directory: tests/e2e
         run: |
           go vet ./...
-          go test -v -run TestWipeState .
+          go test -v -run 'TestWipeState|TestRuleAlertBinding' .
 
       - name: Setup Node for Playwright UI E2E typecheck
         uses: actions/setup-node@v4
