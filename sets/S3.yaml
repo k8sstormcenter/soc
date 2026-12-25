@@ -4,7 +4,7 @@ sbob_go_ref: v0.9.2
 components:
   vizier:
     version: 0.14.23-beta.5
-    operator_version: 0.2.3-beta.4
+    operator_version: 0.2.3-beta.6
   cloud_ui:
     tag: 0.0.110-beta.3
     commit: 9975eebfd2413c7d89c82020d66ec54bab02f4ef
