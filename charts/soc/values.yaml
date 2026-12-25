@@ -52,8 +52,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-rc20
-      digest: sha256:51d27b6c58dd5024b8206eab01285799124a73902689efadc0c153a9d0da434f
+      tag: 0.16.99-rc25
+      digest: sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     dentryWritesStanding: false

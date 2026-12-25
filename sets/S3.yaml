@@ -10,17 +10,17 @@ components:
     commit: 9975eebfd2413c7d89c82020d66ec54bab02f4ef
   adaptive_export:
     repository: docker.io/tanzeee/adaptive-export
-    tag: ""
-    digest: ""
+    tag: 0.16.99-rc25
+    digest: sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b
   dx_daemon:
     repository: docker.io/tanzeee/dx-daemon
     tag: ""
     digest: ""
   bob_daemon:
-    chart: 1.41.0-duckling291-rc2
-    image_tag: v0.1.0-lts291-6bdf8793
-    storage_tag: m3-fa151f35-lts291
-    build_tags: "directalerts shadowepochs"
+    chart: 1.41.0-duckling291-rc5
+    image_tag: v0.1.0-lts291-daba55b5@sha256:9ec09feff172e17a49c5609f8db672567fd3b5dc55f09ad0abbd56e07ec946ac
+    storage_tag: m3-bcef8eb9-lts291@sha256:359cc0a59e027cc6332778f2cbd293dac6574dde9255af88e306d108339e52b6
+    build_tags: "directalerts"
   bobctl:
     version: v0.2.4-rc6
     sha256_amd64: e3b2feeb73fcec4f130ea2ec65b4410041f765499739471a559d56133a8be03c

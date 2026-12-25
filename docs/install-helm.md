@@ -77,23 +77,34 @@ Before starting a clean baseline run on a cluster that has prior learned state:
 2. Stop the `bob-daemon` pods and wait until all `bob-daemon` pods have terminated so pod `emptyDir` queues and in-memory sent-entry caches are cleared.
 3. While zero sensor pods are running, delete prior learned `RuntimeProfile` objects (including host profiles) and generated SBoBs.
 4. Start `bob-daemon` and wait until it is `Ready` on every node.
-5. Re-enable `bob-daemon.bobAutoSBoB.enabled=true`.
+5. Re-enable `bob-daemon.bobAutoSBoB.enabled=true` with `hostProfiles=true` (the default during the isolated clean run).
 6. Recreate target workloads only after `bob-daemon` is `Ready`; workloads started earlier are learned only as `partial`.
 
 Host SBoBs have no 3h delay—they are created on the first 15m pass once at least 2 nodes have profiles—so hosts must be isolated and clean from the moment `bob-daemon` starts. Remove any temporary probe or test pods before they reach 3h age; never add them to `excludeNamespaces`.
 
 ### Sealing After the Clean Baseline Window
 
-Once the isolated baseline window (`24h` default for containers) ends:
+Once the isolated baseline window (`24h` default for containers) ends, transition from the learning state to the sealed state in your persistent `values.yaml` so a later `helm upgrade -f values.yaml` never silently drops the seal:
+
+- **During the isolated clean run:** `bob-daemon.bobAutoSBoB.enabled: true` and `bob-daemon.bobAutoSBoB.hostProfiles: true` (default).
+- **After sealing (once host SBoBs exist and all workloads are bound):** persist `bob-daemon.bobAutoSBoB.hostProfiles: false` and `bob-daemon.bobAutoSBoB.maxDuration: 3h` in the cluster's `values.yaml`.
 
 1. Run baseline learning only while the cluster is isolated from untrusted external traffic (no synthetic test/attack traffic).
 2. Wait at least 45 minutes after stopping synthetic/setup activity so pending profile flushes settle. Verify that every target workload is already bound (no `SBoBAutoBindDeferredPartial` events).
-3. Before opening the cluster to external traffic, seal both host and container learning (while keeping restarted pods bound to their label) by setting both `hostProfiles=false` and `maxDuration=3h` (matching `interval`):
+3. Before opening the cluster to external traffic, seal both host and container learning (while keeping restarted pods bound to their label) by writing both settings directly into the cluster's persistent `values.yaml` (rather than passing one-off `--set` flags that a later `helm upgrade -f values.yaml` without `--reuse-values` would overwrite):
+
+```yaml
+bob-daemon:
+  bobAutoSBoB:
+    enabled: true
+    hostProfiles: false
+    maxDuration: 3h
+```
+
+Then apply the updated file:
 
 ```bash
-helm upgrade soc ./charts/soc -n honey --reuse-values \
-  --set bob-daemon.bobAutoSBoB.hostProfiles=false \
-  --set bob-daemon.bobAutoSBoB.maxDuration=3h
+helm upgrade soc ./charts/soc -n honey -f values.yaml
 ```
 
 4. Confirm CronJob `bob-auto-sbob` has `AUTO_SBOB_HOST_PROFILES=false` and `MAX_DURATION=3h`, wait for any running `bob-auto-sbob` Job pod to finish, and confirm the next `bob-auto-sbob` Job log does not emit `auto-sbob host profile reconcile complete`.
