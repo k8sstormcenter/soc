@@ -15,6 +15,15 @@ clickhouse:
 
 kubescape:
   enabled: true
+  # Citadel host-context signature rules (evaluated on both pods and nodes).
+  hostRules:
+    - R1000
+    - R1002
+    - R1005
+    - R1006
+    - R1007
+    - R1008
+    - R1015
 
 # Pixie telemetry collector mode:
 #   external       - connect to an existing Vizier Operator release in pl
