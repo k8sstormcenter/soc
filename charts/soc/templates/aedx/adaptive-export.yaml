@@ -209,6 +209,8 @@ spec:
           value: "true"
         - name: DEPLOY_TRACEPOINTS
           value: "true"
+        - name: AE_DENTRY_WRITES_STANDING
+          value: {{ ternary "true" "false" .Values.aedx.adaptiveExport.dentryWritesStanding | quote }}
         - name: INSTALL_PRESET_SCRIPTS
           value: "false"
         - name: ADAPTIVE_MAX_INFLIGHT_QUERIES_GLOBAL
@@ -217,6 +219,9 @@ spec:
           value: "600"
         - name: VERBOSE
           value: "false"
+        {{- with .Values.aedx.adaptiveExport.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         readinessProbe:
           httpGet: {path: /healthz, port: 9100, scheme: HTTPS}
           initialDelaySeconds: 2

@@ -56,6 +56,8 @@ aedx:
       digest: sha256:e7d7d6d5cde25e587aad12b1abe030fba2b89124ad407abcf370eee8b42d29b0
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
+    dentryWritesStanding: false
+    extraEnv: []
     clickhouseDsn: "ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db"
     resources:
       requests: {cpu: 100m, memory: 128Mi}
