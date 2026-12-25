@@ -33,7 +33,7 @@ concurrency:
 
 env:
   K3S_VERSION: "v1.33.3+k3s1"
-  PIXIE_OPERATOR_VERSION: "0.2.3-beta.4"
+  PIXIE_OPERATOR_VERSION: "0.2.3-beta.6"
   PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
   PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
   PXL_VIEWS_REF: "feat/pxl-kelvin-arrow-sbob"
@@ -82,6 +82,7 @@ jobs:
           test "${CRONJOB_CNT}" -eq 1
           grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-external.yaml
           ! grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-standalone-pem.yaml
+          ! grep -q 'kubescape.io/user-defined-profile' /tmp/soc-external.yaml /tmp/soc-standalone-pem.yaml
           if helm template soc charts/soc -n honey --set bobAutoSBoB.enabled=true >/dev/null 2>&1; then
             echo "::error::Expected top-level bobAutoSBoB.enabled=true to fail fast!"
             exit 1
@@ -92,7 +93,7 @@ jobs:
         working-directory: tests/e2e
         run: |
           go vet ./...
-          go test -v -run TestWipeState .
+          go test -v -run 'TestWipeState|TestRuleAlertBinding' .
 
       - name: Setup Node for Playwright UI E2E typecheck
         uses: actions/setup-node@v4

@@ -50,7 +50,7 @@ Prerelease `-alpha.*` / `-beta.*` operator tags publish `pixie-operator-chart-<v
 python3 tests/e2e/seed_secrets.py
 
 helm upgrade --install pixie \
-  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-beta.4/pixie-operator-chart-0.2.3-beta.4.tgz \
+  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-beta.6/pixie-operator-chart-0.2.3-beta.6.tgz \
   -n pl -f charts/pixie/values.yaml --set customDeployKeySecret=pl-deploy-secrets
 kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m && \
   kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
@@ -63,6 +63,45 @@ kubectl -n honey rollout status ds/dx-daemon --timeout=10m
 
 The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-export-secrets` exist before installing in `external` mode.
 
+## Baseline Profile Learning (Clean Run)
+
+EVERY SBOB IS LEARNED IN A CLEAN RUN. HOST PROFILES TOO.
+IT IS OUR JOB TO GUARANTEE THAT EVERY SBOB WE USE IS CLEAN.
+NO CLEAN RUN, NO SBOB.
+
+### Resetting an Existing Cluster Before a Clean Run
+
+Before starting a clean baseline run on a cluster that has prior learned state:
+
+1. Disable auto-binding with `bob-daemon.bobAutoSBoB.enabled=false` and confirm no `bob-auto-sbob` Job pod is running.
+2. Stop the `bob-daemon` pods and wait until all `bob-daemon` pods have terminated so pod `emptyDir` queues and in-memory sent-entry caches are cleared.
+3. While zero sensor pods are running, delete prior learned `RuntimeProfile` objects (including host profiles) and generated SBoBs.
+4. Start `bob-daemon` and wait until it is `Ready` on every node.
+5. Re-enable `bob-daemon.bobAutoSBoB.enabled=true`.
+6. Recreate target workloads only after `bob-daemon` is `Ready`; workloads started earlier are learned only as `partial`.
+
+Host SBoBs have no 3h delay—they are created on the first 15m pass once at least 2 nodes have profiles—so hosts must be isolated and clean from the moment `bob-daemon` starts. Remove any temporary probe or test pods before they reach 3h age; never add them to `excludeNamespaces`.
+
+### Sealing After the Clean Baseline Window
+
+Once the isolated baseline window (`24h` default for containers) ends:
+
+1. Run baseline learning only while the cluster is isolated from untrusted external traffic (no synthetic test/attack traffic).
+2. Wait at least 45 minutes after stopping synthetic/setup activity so pending profile flushes settle. Verify that every target workload is already bound (no `SBoBAutoBindDeferredPartial` events).
+3. Before opening the cluster to external traffic, seal both host and container learning (while keeping restarted pods bound to their label) by setting both `hostProfiles=false` and `maxDuration=3h` (matching `interval`):
+
+```bash
+helm upgrade soc ./charts/soc -n honey --reuse-values \
+  --set bob-daemon.bobAutoSBoB.hostProfiles=false \
+  --set bob-daemon.bobAutoSBoB.maxDuration=3h
+```
+
+4. Confirm CronJob `bob-auto-sbob` has `AUTO_SBOB_HOST_PROFILES=false` and `MAX_DURATION=3h`, wait for any running `bob-auto-sbob` Job pod to finish, and confirm the next `bob-auto-sbob` Job log does not emit `auto-sbob host profile reconcile complete`.
+5. Verify sealing by running a benign new command on a node and checking 1h later that it is absent from the generated host SBoB (`sbob/auto-sbob-managed=true`). Note that the command will still appear in the raw learned host `RuntimeProfile` and emit an alert.
+6. Run any post-run network-isolation probe only after that sealing verification passes.
+
+Do **not** re-enable `hostProfiles=true` or raise `maxDuration` afterward on a non-isolated cluster, as the sensor continues recording in the background and re-enabling would fold intervening activity into the profile.
+
 ## TLS & CA
 
 `ensure-tls.sh` signs the ClickHouse server certificate and client certificates (`forensic_analyst`, `ingest_writer`, `dx_reader`) from one ephemeral CA whose key is discarded immediately. Client certificates carry `clientAuth` only, while `dx-daemon`'s `:9099` HTTPS endpoint receives a separate `serverAuth` leaf in `honey/dx-server-tls` (SANs for `dx-daemon.honey.svc.<clusterDomain>`, `dx-daemon.honey.svc`, `dx-daemon.honey`, `dx-daemon`, `localhost`, and `127.0.0.1`). The shared CA certificate is mounted from `pl/clickhouse-client-tls` (`ca.crt`) for `PL_P2_SCRUBBER_CA_FILE`.
@@ -72,9 +111,9 @@ The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-e
 | Value | Default | Purpose |
 |---|---|---|
 | `pixie.mode` | `external` | `external` or `standalone-pem` |
-| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.5` | Standalone PEM image |
+| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.9` | Standalone PEM image |
 | `pixie.standalonePem.tableStoreLimitMB` | `384` | Table store memory limit (MiB) |
-| `pixie.standalonePem.bpfLoopLimit` | `41` | Stirling BPF loop limit |
+| `pixie.standalonePem.bpfLoopLimit` | `""` | Optional `--stirling_bpf_loop_limit` override (empty auto-selects highest kernel-supported tier) |
 | `pixie.standalonePem.startupTracepointsConfigMap` | `""` | Optional ConfigMap with `tracepoints.json` |
 | `aedx.adaptiveExport.clickhouseDsn` | `ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db` | DSN used in `standalone-pem` mode |
 | `clickhouse.enabled` | `true` | ClickHouse and its certificates |

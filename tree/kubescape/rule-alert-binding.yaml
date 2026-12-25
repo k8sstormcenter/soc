@@ -38,7 +38,7 @@ spec:
         - "otel-demo"
   podSelector:
     matchExpressions:
-      - key: "kubescape.io/user-defined-profile"
+      - key: "sbob/user-defined-profile"
         operator: "DoesNotExist"
   rules:
     - ruleName: "Unexpected process launched"
@@ -110,7 +110,7 @@ spec:
         - "external-dns"
   podSelector:
     matchExpressions:
-      - key: "kubescape.io/user-defined-profile"
+      - key: "sbob/user-defined-profile"
         operator: "Exists"
   rules:
     - ruleName: "Unexpected process launched"

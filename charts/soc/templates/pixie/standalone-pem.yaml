@@ -60,8 +60,10 @@ spec:
       - name: pem
         image: {{ include "soc.image" .Values.pixie.standalonePem.image }}
         imagePullPolicy: IfNotPresent
+        {{- if .Values.pixie.standalonePem.bpfLoopLimit }}
         args:
         - "--stirling_bpf_loop_limit={{ .Values.pixie.standalonePem.bpfLoopLimit }}"
+        {{- end }}
         ports:
         - {name: direct, containerPort: 50305, hostPort: 50305}
         - {name: health, containerPort: 8090, hostPort: 8090}
