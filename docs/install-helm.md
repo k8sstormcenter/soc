@@ -72,11 +72,12 @@ NO CLEAN RUN, NO SBOB.
 Once the isolated baseline window (`24h` default for containers) ends:
 
 1. Run baseline learning only while the cluster is isolated from untrusted external traffic (no synthetic test/attack traffic).
-2. Before opening the cluster to external traffic, seal host profile learning so host profiles stop widening:
+2. Wait at least 45 minutes after stopping synthetic/setup activity so pending profile flushes settle. Before opening the cluster to external traffic, seal both host and container learning (while keeping restarted pods bound to their label) by setting both `hostProfiles=false` and `maxDuration=3h` (matching `interval`):
 
 ```bash
 helm upgrade soc ./charts/soc -n soc --reuse-values \
-  --set bob-daemon.bobAutoSBoB.hostProfiles=false
+  --set bob-daemon.bobAutoSBoB.hostProfiles=false \
+  --set bob-daemon.bobAutoSBoB.maxDuration=3h
 ```
 
 Verify one hour later that `metadata.annotations["sbob/version"]` on existing host `RuntimeProfile`s has not incremented.
