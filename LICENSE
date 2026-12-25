@@ -1,2 +1,102 @@
-    Binaries are licensed "All rights reserved" unless they are external binaries, then their original licenses apply
-    Source Code is Apache 2.0
+Kubernetes StormCenter (SOC) — Licensing Terms
+
+Copyright (c) 2026 Entlein and Kubernetes StormCenter Contributors.
+
+Materials associated with this repository and deployments configured by it fall
+into three distinct categories, each governed exclusively by the license terms
+specified below:
+
+================================================================================
+1. REPOSITORY SOURCE CODE — APACHE LICENSE, VERSION 2.0
+================================================================================
+
+All original source code, Helm chart templates, Kubernetes manifests, SQL
+schemas, PxL scripts, shell scripts, test suites, and documentation committed
+as source files in this Git repository ("Repository Source Code") are licensed
+under the Apache License, Version 2.0 (the "Apache License"); you may not use
+the Repository Source Code except in compliance with the Apache License.
+
+A complete copy of the Apache License, Version 2.0 is provided in the
+accompanying file LICENSE-APACHE and is also available at:
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Scope Clarification: The rights granted under the Apache License (including
+Section 2 thereof) apply solely to the Repository Source Code contained in this
+Git repository (and to Object form compiled by You solely and directly from
+unmodified Repository Source Code). Nothing in LICENSE-APACHE grants any right
+or license in any separately maintained proprietary source code or in any
+First-Party Proprietary Binaries described in Section 2 below.
+
+================================================================================
+2. FIRST-PARTY BINARIES & CONTAINER IMAGES — ALL RIGHTS RESERVED
+================================================================================
+
+All first-party compiled binaries, executables, container images, OCI layers,
+and pre-built binary packages authored, built, or distributed by Entlein —
+excluding External and Third-Party Components governed by Section 3, and
+excluding any component separately published by its copyright holder under an
+open-source license in its own source repository — ("First-Party Binaries") are
+proprietary software:
+
+    Copyright (c) 2026 Entlein. All rights reserved.
+
+First-Party Binaries are governed by the terms in LICENSE-BINARIES. Except as
+expressly authorized under a separate written license agreement with Entlein
+(or valid license credentials issued by Entlein), no license or right is
+granted — whether express, implied, by exhaustion, or by estoppel — to copy,
+redistribute, modify, adapt, translate, sublicense, commercially host, or
+reverse engineer, decompile, or disassemble (except to the extent such
+restriction is expressly prohibited by mandatory applicable law) any
+First-Party Binary.
+
+================================================================================
+3. EXTERNAL & THIRD-PARTY BINARIES AND OPEN-SOURCE COMPONENTS — ORIGINAL
+   UPSTREAM LICENSES RETAINED
+================================================================================
+
+External or third-party binaries, container images, base operating-system
+layers, libraries, Helm dependency charts, and upstream open-source projects
+referenced, pulled, bundled, or deployed by or alongside this repository
+(including, without limitation, ClickHouse, Altinity ClickHouse Operator,
+Pixie, Kubescape, Tetragon, Vector, OpenEBS, Kubernetes tools, OpenSSL, and
+Linux userland packages, as well as any third-party open-source components
+included within a container image) ("External Components") are not relicensed
+under Section 2.
+
+Each External Component remains the property of its respective copyright
+holders and retains its original upstream license in full. Nothing in this
+LICENSE or in LICENSE-BINARIES claims copyright ownership over any External
+Component or restricts, limits, or alters any rights granted to You by the
+applicable copyright holders under the External Component's original license.
+In the event of any conflict between Section 2 (or LICENSE-BINARIES) and the
+mandatory terms of an applicable open-source license governing an External
+Component, the original upstream open-source license governs that External
+Component.
+
+================================================================================
+4. TRADEMARKS
+================================================================================
+
+This LICENSE does not grant permission to use the trade names, trademarks,
+service marks, or product names of Entlein or Kubernetes StormCenter, except as
+required for reasonable and customary use in describing the origin of the
+Repository Source Code and reproducing the content of the NOTICE file.
+
+================================================================================
+5. DISCLAIMER OF WARRANTY AND LIMITATION OF LIABILITY
+================================================================================
+
+UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING UNDER A SEPARATE
+SIGNED AGREEMENT, ALL REPOSITORY SOURCE CODE AND BINARIES ARE PROVIDED ON AN
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+IMPLIED, INCLUDING, WITHOUT LIMITATION, ANY WARRANTIES OR CONDITIONS OF TITLE,
+NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. TO THE
+MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL ENTLEIN OR ANY
+CONTRIBUTOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+OR CONSEQUENTIAL DAMAGES (INCLUDING, WITHOUT LIMITATION, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION), HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF OR INABILITY TO USE THIS SOFTWARE, EVEN IF ADVISED
+OF THE POSSIBILITY OF SUCH DAMAGE.

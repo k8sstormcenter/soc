@@ -1,0 +1,15 @@
+Kubernetes StormCenter (SOC)
+Copyright 2026 Entlein and Kubernetes StormCenter Contributors.
+
+Repository source files in this repository are licensed under the Apache
+License, Version 2.0 (see LICENSE and LICENSE-APACHE).
+
+First-party compiled binaries and proprietary container images distributed by
+Entlein are Copyright (c) 2026 Entlein, All Rights Reserved (see LICENSE and
+LICENSE-BINARIES).
+
+External and third-party binaries, container images, and Helm charts referenced
+or deployed by this repository (including ClickHouse, Altinity ClickHouse
+Operator, Pixie, Kubescape, Tetragon, Vector, OpenEBS, and Linux/Kubernetes
+utilities) are owned by their respective authors and retain their original
+upstream licenses in full.
