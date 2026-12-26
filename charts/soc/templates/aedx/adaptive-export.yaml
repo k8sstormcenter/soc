@@ -20,6 +20,7 @@ rules:
   verbs:
   - get
   - list
+  - watch
 # One ConfigMap, by name.
 - apiGroups:
   - ""

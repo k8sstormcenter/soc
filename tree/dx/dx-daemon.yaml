@@ -9,7 +9,7 @@ metadata: {name: dx-daemon-kubescape-reader}
 rules:
 - apiGroups: ["profiles.sbob"]
   resources: ["runtimeprofiles", "rogueartifacts"]
-  verbs: ["get", "list"]
+  verbs: ["get", "list", "watch"]
 - apiGroups: ["rules.sbob"]
   resources: ["rules"]
   verbs: ["get", "list", "watch"]
@@ -84,7 +84,7 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-echo-rc2@sha256:9efa02dcf276bd0f1a59bd64563934d9f1826ed2d3db535d31e79a54337ed206
+        image: docker.io/tanzeee/dx-daemon:0.6.0-fury-rc2@sha256:ca4647f0f215693707675696c1a24b730d5a43cb029eca6641f43288d5036603
         imagePullPolicy: IfNotPresent
         ports:
         - {name: findings, containerPort: 9099, hostPort: 9099}

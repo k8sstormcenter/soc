@@ -9,7 +9,7 @@ metadata: {name: dx-daemon-kubescape-reader}
 rules:
 - apiGroups: ["profiles.sbob"]
   resources: ["runtimeprofiles", "rogueartifacts"]
-  verbs: ["get", "list"]
+  verbs: ["get", "list", "watch"]
 - apiGroups: ["rules.sbob"]
   resources: ["rules"]
   verbs: ["get", "list", "watch"]
