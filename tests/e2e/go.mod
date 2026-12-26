@@ -1,8 +1,11 @@
 module github.com/k8sstormcenter/soc/tests/e2e
 
-go 1.24.6
+go 1.26.12
 
-require px.dev/pixie v0.0.0-20260515052935-c674687155cb
+require (
+	google.golang.org/grpc v1.53.0
+	px.dev/pixie v0.0.0-20260515052935-c674687155cb
+)
 
 require (
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.2.0 // indirect
@@ -22,7 +25,6 @@ require (
 	golang.org/x/sys v0.38.0 // indirect
 	golang.org/x/text v0.29.0 // indirect
 	google.golang.org/genproto v0.0.0-20230306155012-7f2fa6fef1f4 // indirect
-	google.golang.org/grpc v1.53.0 // indirect
 	google.golang.org/protobuf v1.34.2 // indirect
 )
 
