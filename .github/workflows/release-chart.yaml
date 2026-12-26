@@ -3,9 +3,8 @@ name: Release SOC Chart (Signed + SPDX SBOM)
 on:
   push:
     tags:
-      - 'v*-bastion*'
-      - 'lts-*-bastion*'
-      - 'lts-*-rc*'
+      - 'v*'
+      - 'lts-*'
   workflow_dispatch:
     inputs:
       chart_version:
