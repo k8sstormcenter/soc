@@ -70,8 +70,8 @@ This branch (`lts`) installs these versions:
 |---|---|
 | Pixie (vizier) | `0.14.19-anc10-bpf16` |
 | bob-daemon chart | `1.41.0-duckling290`, images `docker.io/entlein/duckling`  |
-| Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-rc25` |
-| dx | `docker.io/tanzeee/dx-daemon:0.6.0-active-rc116` |
+| Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-rc30` |
+| dx | `docker.io/tanzeee/dx-daemon:0.6.0-anvil-rc2` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
 
 The export and dx images are pinned by digest in `tree/adaptive-export/adaptive-export.yaml`
