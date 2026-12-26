@@ -35,6 +35,7 @@ pixie:
     # Set a non-empty value to override --stirling_bpf_loop_limit.
     bpfLoopLimit: ""
     enableTLSTracing: false
+    enableJavaTLSTracing: true
     startupTracepointsConfigMap: ""
     resources:
       requests: {cpu: 100m, memory: 512Mi}
