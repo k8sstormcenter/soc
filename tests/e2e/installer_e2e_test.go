@@ -56,7 +56,7 @@ var mandatoryPixieTables = []string{
 	"pgsql_events",
 	"probe_status",
 	"proc_exit_events",
-	"process_forest",
+	"process_forest_v2",
 	"process_stats",
 	"redis_events",
 	"stack_traces.beta",
@@ -878,9 +878,9 @@ GROUP BY hostname`
 		}
 		vz := getVizierClient(t)
 
-		t.Run("process_forest", func(t *testing.T) {
+		t.Run("process_forest_v2", func(t *testing.T) {
 			const pxl = `import px
-df = px.DataFrame(table='process_forest', start_time='-5m')
+df = px.DataFrame(table='process_forest_v2', start_time='-5m')
 df.time_ns = px.time_to_int64(df.time_)
 px.display(df[['time_ns', 'pid', 'pid_start']].head(50), 'process_forest_check')`
 			tables, cols, dur, err := execPxL(vz, pxl, 45*time.Second)
