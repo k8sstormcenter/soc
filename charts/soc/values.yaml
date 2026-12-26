@@ -15,14 +15,6 @@ clickhouse:
 
 kubescape:
   enabled: true
-  # Citadel host-context signature rules (evaluated on both pods and nodes).
-  hostRules:
-    - R1000
-    - R1002
-    - R1005
-    - R1007
-    - R1008
-    - R1015
 
 # Pixie telemetry collector mode:
 #   external       - connect to an existing Vizier Operator release in pl
@@ -124,7 +116,6 @@ bob-daemon:
       # is also a failed POST (DNS: no such host) logged at warn — one per alert.
       # The path that feeds ClickHouse is stdoutExporter -> vector, chart default.
       alertManagerExporterUrls: []
-      hostNetworkSensor: enable
       maxLearningPeriod: 24h
       learningPeriod: 10m
       updatePeriod: 10000m
