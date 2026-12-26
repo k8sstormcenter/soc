@@ -40,7 +40,7 @@ func TestCitadelHostRulesDefaultAndOverride(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 	chartDir := prepareChartWithoutDeps(t)
-	wantHost := []string{"R1000", "R1002", "R1005", "R1006", "R1007", "R1008", "R1015"}
+	wantHost := []string{"R1000", "R1002", "R1005", "R1007", "R1008", "R1015"}
 
 	out, err := exec.Command("helm", "template", "soc", chartDir, "-s", "templates/kubescape/default-rules.yaml").CombinedOutput()
 	if err != nil {
@@ -51,6 +51,11 @@ func TestCitadelHostRulesDefaultAndOverride(t *testing.T) {
 		tags := "," + strings.Join(got[id], ",") + ","
 		if !strings.Contains(tags, ",context:kubernetes,") || !strings.Contains(tags, ",context:host,") {
 			t.Errorf("rule %s missing context:kubernetes + context:host tags: %v", id, got[id])
+		}
+	}
+	for _, tg := range got["R1006"] {
+		if tg == "context:host" || tg == "context:kubernetes" {
+			t.Errorf("rule R1006 should not carry context tags in default render, got: %v", got["R1006"])
 		}
 	}
 
