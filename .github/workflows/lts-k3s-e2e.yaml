@@ -178,6 +178,15 @@ jobs:
             echo "No reachable lts-* tag on origin/lts; falling back to ${PRIOR_LTS_TAG}"
             RESOLVED_TAG="${PRIOR_LTS_TAG}"
           fi
+          HEAD_SHA="$(git rev-parse HEAD)"
+          TAG_SHA="$(git rev-parse "${RESOLVED_TAG}^{commit}" 2>/dev/null || true)"
+          if [ -n "${TAG_SHA}" ] && [ "${TAG_SHA}" = "${HEAD_SHA}" ]; then
+            PREV_TAG="$(git describe --tags --match 'lts-*' --abbrev=0 "${RESOLVED_TAG}^" 2>/dev/null || true)"
+            if [ -n "${PREV_TAG}" ]; then
+              echo "Tag ${RESOLVED_TAG} points at HEAD (${HEAD_SHA}); stepping back to prior LTS tag ${PREV_TAG}"
+              RESOLVED_TAG="${PREV_TAG}"
+            fi
+          fi
           PRIOR_PIXIE_OP="$(git show "${RESOLVED_TAG}:.github/workflows/lts-k3s-e2e.yaml" 2>/dev/null | awk -F'"' '/PIXIE_OPERATOR_VERSION:/ {print $2; exit}' || true)"
           if [ -z "${PRIOR_PIXIE_OP}" ]; then
             PRIOR_PIXIE_OP="0.2.3-fury-rc.2"
@@ -295,6 +304,10 @@ jobs:
             fi
             sleep 2
           done
+          [ "${OBJ_CNT:-0}" -ge 100 ] && [ "${PF_CNT:-0}" -gt 0 ] || {
+            echo "ERROR: N-1 forensic_db failed to populate (objects=${OBJ_CNT:-0}, dx_process_forest=${PF_CNT:-0})"
+            exit 1
+          }
 
           UPGRADE_MARKER_ID="lts-upgrade-${{ github.run_id }}-${{ github.run_attempt }}"
           echo "UPGRADE_MARKER_ID=${UPGRADE_MARKER_ID}" >> "$GITHUB_ENV"
@@ -310,16 +323,30 @@ jobs:
           fi
 
           # Snapshot pre-upgrade row counts for every populated MergeTree table in forensic_db.
-          : > /tmp/pre-upgrade-ch-counts.tsv
-          TABLES="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
-            "SELECT name FROM system.tables WHERE database = 'forensic_db' AND engine LIKE '%MergeTree%' AND name != 'ci_upgrade_marker' ORDER BY name")"
-          while IFS= read -r tbl; do
-            [ -z "$tbl" ] && continue
-            cnt="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q "SELECT count() FROM forensic_db.\`${tbl}\`" 2>/dev/null || echo 0)"
-            if [ "${cnt:-0}" -gt 0 ]; then
-              printf '%s\t%s\n' "$tbl" "$cnt" >> /tmp/pre-upgrade-ch-counts.tsv
+          POPULATED_CNT=0
+          for i in $(seq 1 90); do
+            : > /tmp/pre-upgrade-ch-counts.tsv
+            TABLES="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
+              "SELECT name FROM system.tables WHERE database = 'forensic_db' AND engine LIKE '%MergeTree%' AND name != 'ci_upgrade_marker' ORDER BY name" 2>/dev/null || true)"
+            while IFS= read -r tbl; do
+              [ -z "$tbl" ] && continue
+              cnt="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q "SELECT count() FROM forensic_db.\`${tbl}\`" 2>/dev/null || echo 0)"
+              if [ "${cnt:-0}" -gt 0 ]; then
+                printf '%s\t%s\n' "$tbl" "$cnt" >> /tmp/pre-upgrade-ch-counts.tsv
+              fi
+            done <<< "$TABLES"
+            POPULATED_CNT="$(wc -l < /tmp/pre-upgrade-ch-counts.tsv | tr -d ' ')"
+            if [ "${POPULATED_CNT:-0}" -ge 5 ]; then
+              echo "N-1 forensic_db has ${POPULATED_CNT} populated MergeTree tables."
+              break
             fi
-          done <<< "$TABLES"
+            sleep 2
+          done
+          if [ "${POPULATED_CNT:-0}" -lt 5 ]; then
+            echo "::error::Expected >= 5 populated MergeTree tables in forensic_db before upgrade, got ${POPULATED_CNT:-0}"
+            cat /tmp/pre-upgrade-ch-counts.tsv
+            exit 1
+          fi
           echo "Seeded marker ${UPGRADE_MARKER_ID} and snapshotted pre-upgrade row counts:"
           cat /tmp/pre-upgrade-ch-counts.tsv
 
@@ -345,12 +372,17 @@ jobs:
               --set clusterName="$CLUSTER_NAME" \
               --set pemMemoryRequest=2Gi \
               --set pemMemoryLimit=4Gi
+            PRIOR_VIZIER_VER="$(awk '/^version:/ {print $2; exit}' /tmp/prior-pixie-values.yaml)"
             EXPECTED_VIZIER_VER="$(awk '/^version:/ {print $2; exit}' charts/pixie/values.yaml)"
             ACTUAL_VIZIER_VER="$(kubectl -n pl get vizier pixie -o jsonpath='{.spec.version}')"
-            echo "Vizier spec.version after upgrade: ${ACTUAL_VIZIER_VER} (expected: ${EXPECTED_VIZIER_VER})"
+            echo "Vizier spec.version after upgrade: ${ACTUAL_VIZIER_VER} (prior: ${PRIOR_VIZIER_VER}, expected: ${EXPECTED_VIZIER_VER})"
             if [ "${ACTUAL_VIZIER_VER}" != "${EXPECTED_VIZIER_VER}" ]; then
               echo "::error::Vizier spec.version mismatch after upgrade: got ${ACTUAL_VIZIER_VER}, expected ${EXPECTED_VIZIER_VER}"
               exit 1
+            fi
+            if [ "${EXPECTED_VIZIER_VER}" != "${PRIOR_VIZIER_VER}" ]; then
+              echo "Waiting for vizier-operator to reconcile status.version to ${EXPECTED_VIZIER_VER}..."
+              kubectl -n pl wait --for=jsonpath='{.status.version}'="${EXPECTED_VIZIER_VER}" vizier/pixie --timeout=10m
             fi
             kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m
             kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
@@ -406,31 +438,73 @@ jobs:
         run: |
           set -euo pipefail
           CH_POD="chi-forensic-soc-db-soc-cluster-0-0-0"
-          ERR_PATTERN='DB::Exception|Code: [0-9]+|INSERT.*(error|fail|exception)|(CREATE OR REPLACE VIEW|ALTER TABLE).*(error|fail|exception)'
+          ERR_PATTERN='DB::Exception|Code: [0-9]+\.|INSERT.*(error|fail|exception)|(CREATE OR REPLACE VIEW|ALTER TABLE).*(error|fail|exception)'
           FAILED=0
 
-          check_logs() {
+          check_pod_logs() {
             local label="$1"
-            shift
+            local ns="$2"
+            local pod="$3"
             local logs hits
-            logs="$("$@" 2>/dev/null || true)"
+            if ! logs="$(kubectl -n "$ns" logs "$pod" --all-containers=true --since-time="${UPGRADE_START_TS}")"; then
+              echo "::error::Failed to fetch logs for ${label} (${ns}/${pod})"
+              FAILED=1
+              return
+            fi
             hits="$(printf '%s\n' "$logs" | grep -Ei "$ERR_PATTERN" || true)"
             if [ -n "$hits" ]; then
-              echo "::error::Schema/query errors detected in ${label} after N-1 -> N upgrade:"
+              echo "::error::Schema/query errors detected in ${label} (${ns}/${pod}) after N-1 -> N upgrade:"
               printf '%s\n' "$hits" | head -n 50
               FAILED=1
             else
-              echo "OK: 0 schema/query errors in ${label}."
+              echo "OK: 0 schema/query errors in ${label} (${ns}/${pod})."
             fi
           }
 
-          check_logs "adaptive-export" kubectl -n pl logs ds/adaptive-export --all-containers=true --since-time="${UPGRADE_START_TS}"
-          check_logs "dx-daemon" kubectl -n honey logs ds/dx-daemon --all-containers=true --since-time="${UPGRADE_START_TS}"
+          check_daemon_logs() {
+            local label="$1"
+            local ns="$2"
+            local selector="$3"
+            local pods pod count=0
+            if ! pods="$(kubectl -n "$ns" get pods -l "$selector" -o name)"; then
+              echo "::error::Failed to list pods for ${label} (${ns}, selector=${selector})"
+              FAILED=1
+              return
+            fi
+            while IFS= read -r pod; do
+              [ -z "$pod" ] && continue
+              count=$((count + 1))
+              check_pod_logs "$label" "$ns" "$pod"
+            done <<< "$pods"
+            if [ "$count" -eq 0 ]; then
+              echo "::error::No pods found for required daemon ${label} (${ns}, selector=${selector})"
+              FAILED=1
+            fi
+          }
+
+          check_daemon_logs "adaptive-export" "pl" "name=adaptive-export"
+          check_daemon_logs "dx-daemon" "honey" "app=dx-daemon"
+          check_daemon_logs "bob-daemon" "honey" "app.kubernetes.io/name=bob-daemon"
 
           for ns in honey pl clickhouse; do
-            for job in $(kubectl -n "$ns" get jobs -o name 2>/dev/null | grep -Ei 'schema|init|migrat' || true); do
-              check_logs "${ns}/${job}" kubectl -n "$ns" logs "$job" --all-containers=true --since-time="${UPGRADE_START_TS}"
-            done
+            if ! jobs_out="$(kubectl -n "$ns" get jobs -o name)"; then
+              echo "::error::Failed to list jobs in namespace ${ns}"
+              FAILED=1
+              continue
+            fi
+            while IFS= read -r job; do
+              [ -z "$job" ] && continue
+              job_name="${job#job.batch/}"
+              if ! job_pods="$(kubectl -n "$ns" get pods -l "job-name=${job_name}" -o name)"; then
+                echo "::error::Failed to list pods for ${ns}/${job}"
+                FAILED=1
+                continue
+              fi
+              while IFS= read -r pod; do
+                [ -z "$pod" ] && continue
+                check_pod_logs "${ns}/${job}" "$ns" "$pod"
+              done <<< "$job_pods"
+            done < <(printf '%s\n' "$jobs_out" | grep -Ei 'schema|init|migrat' || true)
           done
 
           if [ "${FAILED}" -ne 0 ]; then
@@ -604,8 +678,6 @@ jobs:
     steps:
       - name: Checkout soc
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        with:
-          fetch-depth: 0
 
       - name: Setup Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -692,69 +764,6 @@ jobs:
           done
           echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and dynamic tracepoints"
           exit 1
-
-      - name: Verify N-1 to N schema migration and data preservation
-        run: |
-          set -euo pipefail
-          CH_POD="chi-forensic-soc-db-soc-cluster-0-0-0"
-          ERR_PATTERN='DB::Exception|Code: [0-9]+|INSERT.*(error|fail|exception)|(CREATE OR REPLACE VIEW|ALTER TABLE).*(error|fail|exception)'
-          FAILED=0
-
-          check_logs() {
-            local label="$1"
-            shift
-            local logs hits
-            logs="$("$@" 2>/dev/null || true)"
-            hits="$(printf '%s\n' "$logs" | grep -Ei "$ERR_PATTERN" || true)"
-            if [ -n "$hits" ]; then
-              echo "::error::Schema/query errors detected in ${label} after N-1 -> N upgrade:"
-              printf '%s\n' "$hits" | head -n 50
-              FAILED=1
-            else
-              echo "OK: 0 schema/query errors in ${label}."
-            fi
-          }
-
-          check_logs "adaptive-export" kubectl -n pl logs ds/adaptive-export --all-containers=true --since-time="${UPGRADE_START_TS}"
-          check_logs "dx-daemon" kubectl -n honey logs ds/dx-daemon --all-containers=true --since-time="${UPGRADE_START_TS}"
-
-          for ns in honey pl clickhouse; do
-            for job in $(kubectl -n "$ns" get jobs -o name 2>/dev/null | grep -Ei 'schema|init|migrat' || true); do
-              check_logs "${ns}/${job}" kubectl -n "$ns" logs "$job" --all-containers=true --since-time="${UPGRADE_START_TS}"
-            done
-          done
-
-          if [ "${FAILED}" -ne 0 ]; then
-            exit 1
-          fi
-
-          # Verify deterministic marker row survived the in-place upgrade.
-          POST_MARKER_CNT="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
-            "SELECT count() FROM forensic_db.ci_upgrade_marker WHERE id = '${UPGRADE_MARKER_ID}'")"
-          echo "Post-upgrade marker count for ${UPGRADE_MARKER_ID}: ${POST_MARKER_CNT}"
-          if [ "${POST_MARKER_CNT}" -ne 1 ]; then
-            echo "::error::Pre-upgrade marker row ${UPGRADE_MARKER_ID} missing after upgrade (count=${POST_MARKER_CNT})!"
-            exit 1
-          fi
-          kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
-            "DROP TABLE IF EXISTS forensic_db.ci_upgrade_marker"
-
-          # Verify all pre-upgrade populated forensic_db tables preserved their rows.
-          if [ -s /tmp/pre-upgrade-ch-counts.tsv ]; then
-            while IFS=$'\t' read -r tbl pre_cnt; do
-              [ -z "$tbl" ] && continue
-              post_cnt="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q "SELECT count() FROM forensic_db.\`${tbl}\`" 2>/dev/null || echo -1)"
-              echo "Row count ${tbl}: pre=${pre_cnt} post=${post_cnt}"
-              if [ "${post_cnt}" -lt "${pre_cnt}" ]; then
-                echo "::error::Row count regressed for forensic_db.${tbl}: pre=${pre_cnt} > post=${post_cnt}"
-                FAILED=1
-              fi
-            done < /tmp/pre-upgrade-ch-counts.tsv
-          fi
-          if [ "${FAILED}" -ne 0 ]; then
-            exit 1
-          fi
-          echo "Verified N-1 -> N in-place upgrade: 0 schema/insert errors and 100% pre-upgrade forensic_db data preserved."
 
       - name: Deploy Envoy Gateway v1.9.4 quickstart & generate HTTP/HTTPS/WebSocket traffic
         run: |
