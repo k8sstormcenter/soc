@@ -33,6 +33,7 @@ concurrency:
 
 env:
   K3S_VERSION: "v1.33.3+k3s1"
+  PRIOR_LTS_TAG: "lts-2026.12.26-fury"
   PIXIE_OPERATOR_VERSION: "0.2.3-fury-rc.2"
   PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
   PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
@@ -46,6 +47,8 @@ jobs:
     steps:
       - name: Checkout soc
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
 
       - name: Setup Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -114,6 +117,8 @@ jobs:
     steps:
       - name: Checkout soc
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
 
       - name: Setup Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -164,21 +169,49 @@ jobs:
           PIXIE_API_KEY: ${{ secrets.PIXIE_API_KEY }}
         run: python3 tests/e2e/seed_secrets.py
 
-      - name: Install Pixie Vizier Operator (external mode)
+      - name: Resolve prior LTS release (N-1)
+        run: |
+          set -euo pipefail
+          git fetch --tags --force origin lts || true
+          RESOLVED_TAG="$(git describe --tags --match 'lts-*' --abbrev=0 origin/lts 2>/dev/null || true)"
+          if [ -z "${RESOLVED_TAG}" ]; then
+            echo "No reachable lts-* tag on origin/lts; falling back to ${PRIOR_LTS_TAG}"
+            RESOLVED_TAG="${PRIOR_LTS_TAG}"
+          fi
+          PRIOR_PIXIE_OP="$(git show "${RESOLVED_TAG}:.github/workflows/lts-k3s-e2e.yaml" 2>/dev/null | awk -F'"' '/PIXIE_OPERATOR_VERSION:/ {print $2; exit}' || true)"
+          if [ -z "${PRIOR_PIXIE_OP}" ]; then
+            PRIOR_PIXIE_OP="0.2.3-fury-rc.2"
+          fi
+          PRIOR_CHART_BASE_VER="$(git show "${RESOLVED_TAG}:charts/soc/Chart.yaml" 2>/dev/null | awk '/^version:/ {print $2; exit}' || true)"
+          if [ -z "${PRIOR_CHART_BASE_VER}" ]; then
+            PRIOR_CHART_BASE_VER="0.1.0"
+          fi
+          PRIOR_SOC_CHART_VERSION="${PRIOR_CHART_BASE_VER}-${RESOLVED_TAG}"
+          git show "${RESOLVED_TAG}:charts/pixie/values.yaml" > /tmp/prior-pixie-values.yaml
+          echo "Resolved prior LTS tag (N-1): ${RESOLVED_TAG}"
+          echo "Prior Pixie operator version: ${PRIOR_PIXIE_OP}"
+          echo "Prior SOC OCI chart version: ${PRIOR_SOC_CHART_VERSION}"
+          {
+            echo "PRIOR_LTS_TAG=${RESOLVED_TAG}"
+            echo "PRIOR_PIXIE_OPERATOR_VERSION=${PRIOR_PIXIE_OP}"
+            echo "PRIOR_SOC_CHART_VERSION=${PRIOR_SOC_CHART_VERSION}"
+          } >> "$GITHUB_ENV"
+
+      - name: Install prior LTS Pixie Vizier Operator (N-1, external mode)
         if: ${{ inputs.pixie_mode != 'standalone-pem' }}
         run: |
-          CHART_URL="https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v${PIXIE_OPERATOR_VERSION}/pixie-operator-chart-${PIXIE_OPERATOR_VERSION}.tgz"
+          CHART_URL="https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v${PRIOR_PIXIE_OPERATOR_VERSION}/pixie-operator-chart-${PRIOR_PIXIE_OPERATOR_VERSION}.tgz"
           CLUSTER_NAME="soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
           helm upgrade --install pixie "$CHART_URL" \
             -n pl \
-            -f charts/pixie/values.yaml \
+            -f /tmp/prior-pixie-values.yaml \
             --set customDeployKeySecret=pl-deploy-secrets \
             --set clusterName="$CLUSTER_NAME" \
             --set pemMemoryRequest=2Gi \
             --set pemMemoryLimit=4Gi
           kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m
           kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
-          echo "Waiting for vizier-pem Stirling eBPF probes to reach running state..."
+          echo "Waiting for N-1 vizier-pem Stirling eBPF probes to reach running state..."
           for i in $(seq 1 90); do
             if kubectl -n pl logs ds/vizier-pem --tail=300 2>/dev/null | grep -q "Stirling is running."; then
               echo "Stirling is running."
@@ -193,16 +226,137 @@ jobs:
           fi
           echo "PX_CLUSTER_ID=$PX_CLUSTER_ID" >> "$GITHUB_ENV"
 
-      - name: Install soc Helm chart
+      - name: Install prior LTS soc Helm chart (N-1)
         env:
           BOB_AUTO_IMAGE_REPO: ${{ inputs.bob_auto_image_repo }}
           BOB_AUTO_IMAGE_TAG: ${{ inputs.bob_auto_image_tag }}
           BOB_AUTO_IMAGE_DIGEST: ${{ inputs.bob_auto_image_digest }}
         run: |
+          set -euo pipefail
           helm repo add altinity https://helm.altinity.com
           helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
-          helm dependency build charts/soc
           MODE="${{ inputs.pixie_mode || 'external' }}"
+          VALUES_FILE="tests/e2e/values-ci-external.yaml"
+          if [ "$MODE" = "standalone-pem" ]; then VALUES_FILE="tests/e2e/values-ci-standalone-pem.yaml"; fi
+          BOB_AUTO_IMG_ARGS=()
+          if [ -n "${BOB_AUTO_IMAGE_REPO:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bob-daemon.bobAutoSBoB.image.repository=${BOB_AUTO_IMAGE_REPO}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_TAG:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bob-daemon.bobAutoSBoB.image.tag=${BOB_AUTO_IMAGE_TAG}"); fi
+          if [ -n "${BOB_AUTO_IMAGE_DIGEST:-}" ]; then BOB_AUTO_IMG_ARGS+=(--set "bob-daemon.bobAutoSBoB.image.digest=${BOB_AUTO_IMAGE_DIGEST}"); fi
+
+          rm -rf /tmp/prior-soc-oci /tmp/prior-soc
+          mkdir -p /tmp/prior-soc-oci
+          if helm pull "oci://ghcr.io/k8sstormcenter/soc/charts/soc" --version "${PRIOR_SOC_CHART_VERSION}" --destination /tmp/prior-soc-oci; then
+            PRIOR_SOC_CHART="/tmp/prior-soc-oci/soc-${PRIOR_SOC_CHART_VERSION}.tgz"
+            echo "Using published N-1 OCI chart: ${PRIOR_SOC_CHART}"
+          else
+            echo "::notice::GHCR OCI chart ${PRIOR_SOC_CHART_VERSION} unavailable; falling back to git worktree of ${PRIOR_LTS_TAG}"
+            git worktree add --detach /tmp/prior-soc "${PRIOR_LTS_TAG}"
+            helm dependency update /tmp/prior-soc/charts/soc
+            PRIOR_SOC_CHART="/tmp/prior-soc/charts/soc"
+          fi
+
+          helm upgrade --install soc "$PRIOR_SOC_CHART" -n honey \
+            -f "$VALUES_FILE" \
+            "${BOB_AUTO_IMG_ARGS[@]}" \
+            --wait --timeout 15m
+
+          if [ -d /tmp/prior-soc ]; then
+            git worktree remove --force /tmp/prior-soc || true
+          fi
+
+          kubectl -n pl rollout status ds/vizier-pem --timeout=10m
+          if [ "$MODE" = "external" ]; then
+            kubectl -n pl rollout status deploy/kelvin --timeout=10m
+            kubectl -n pl rollout status deploy/vizier-query-broker --timeout=10m
+          fi
+          echo "Waiting for vizier-pem Stirling eBPF probes to reach running state after N-1 TLS wiring..."
+          for i in $(seq 1 90); do
+            if kubectl -n pl logs ds/vizier-pem --tail=300 2>/dev/null | grep -q "Stirling is running."; then
+              echo "Stirling is running."
+              break
+            fi
+            sleep 2
+          done
+          kubectl -n pl rollout status ds/adaptive-export --timeout=10m
+          kubectl -n honey rollout status ds/bob-daemon --timeout=10m
+          kubectl -n honey rollout status ds/dx-daemon --timeout=10m
+
+      - name: Seed live forensic_db rows on N-1 before upgrade
+        run: |
+          set -euo pipefail
+          CH_POD="chi-forensic-soc-db-soc-cluster-0-0-0"
+          echo "Waiting for N-1 forensic_db schema and live telemetry rows..."
+          for i in $(seq 1 90); do
+            OBJ_CNT="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q "SELECT count() FROM system.tables WHERE database = 'forensic_db'" 2>/dev/null || echo 0)"
+            PF_CNT="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q "SELECT count() FROM forensic_db.dx_process_forest" 2>/dev/null || echo 0)"
+            if [ "${OBJ_CNT:-0}" -ge 100 ] && [ "${PF_CNT:-0}" -gt 0 ]; then
+              echo "N-1 forensic_db ready (${OBJ_CNT} objects, dx_process_forest=${PF_CNT} rows)."
+              break
+            fi
+            sleep 2
+          done
+
+          UPGRADE_MARKER_ID="lts-upgrade-${{ github.run_id }}-${{ github.run_attempt }}"
+          echo "UPGRADE_MARKER_ID=${UPGRADE_MARKER_ID}" >> "$GITHUB_ENV"
+          kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
+            "CREATE TABLE IF NOT EXISTS forensic_db.ci_upgrade_marker (id String, created_at DateTime) ENGINE = MergeTree() ORDER BY id"
+          kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
+            "INSERT INTO forensic_db.ci_upgrade_marker (id, created_at) VALUES ('${UPGRADE_MARKER_ID}', now())"
+          MARKER_CNT="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
+            "SELECT count() FROM forensic_db.ci_upgrade_marker WHERE id = '${UPGRADE_MARKER_ID}'")"
+          if [ "${MARKER_CNT}" -ne 1 ]; then
+            echo "::error::Failed to seed pre-upgrade marker row ${UPGRADE_MARKER_ID} (count=${MARKER_CNT})"
+            exit 1
+          fi
+
+          # Snapshot pre-upgrade row counts for every populated MergeTree table in forensic_db.
+          : > /tmp/pre-upgrade-ch-counts.tsv
+          TABLES="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
+            "SELECT name FROM system.tables WHERE database = 'forensic_db' AND engine LIKE '%MergeTree%' AND name != 'ci_upgrade_marker' ORDER BY name")"
+          while IFS= read -r tbl; do
+            [ -z "$tbl" ] && continue
+            cnt="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q "SELECT count() FROM forensic_db.\`${tbl}\`" 2>/dev/null || echo 0)"
+            if [ "${cnt:-0}" -gt 0 ]; then
+              printf '%s\t%s\n' "$tbl" "$cnt" >> /tmp/pre-upgrade-ch-counts.tsv
+            fi
+          done <<< "$TABLES"
+          echo "Seeded marker ${UPGRADE_MARKER_ID} and snapshotted pre-upgrade row counts:"
+          cat /tmp/pre-upgrade-ch-counts.tsv
+
+      - name: Upgrade Pixie Vizier and soc Helm chart in-place (N-1 -> candidate N)
+        env:
+          BOB_AUTO_IMAGE_REPO: ${{ inputs.bob_auto_image_repo }}
+          BOB_AUTO_IMAGE_TAG: ${{ inputs.bob_auto_image_tag }}
+          BOB_AUTO_IMAGE_DIGEST: ${{ inputs.bob_auto_image_digest }}
+        run: |
+          set -euo pipefail
+          UPGRADE_START_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "UPGRADE_START_TS=${UPGRADE_START_TS}" >> "$GITHUB_ENV"
+          echo "Starting in-place N-1 (${PRIOR_LTS_TAG}) -> candidate N upgrade at ${UPGRADE_START_TS}"
+
+          MODE="${{ inputs.pixie_mode || 'external' }}"
+          if [ "$MODE" != "standalone-pem" ]; then
+            CHART_URL="https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v${PIXIE_OPERATOR_VERSION}/pixie-operator-chart-${PIXIE_OPERATOR_VERSION}.tgz"
+            CLUSTER_NAME="soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
+            helm upgrade --install pixie "$CHART_URL" \
+              -n pl \
+              -f charts/pixie/values.yaml \
+              --set customDeployKeySecret=pl-deploy-secrets \
+              --set clusterName="$CLUSTER_NAME" \
+              --set pemMemoryRequest=2Gi \
+              --set pemMemoryLimit=4Gi
+            EXPECTED_VIZIER_VER="$(awk '/^version:/ {print $2; exit}' charts/pixie/values.yaml)"
+            ACTUAL_VIZIER_VER="$(kubectl -n pl get vizier pixie -o jsonpath='{.spec.version}')"
+            echo "Vizier spec.version after upgrade: ${ACTUAL_VIZIER_VER} (expected: ${EXPECTED_VIZIER_VER})"
+            if [ "${ACTUAL_VIZIER_VER}" != "${EXPECTED_VIZIER_VER}" ]; then
+              echo "::error::Vizier spec.version mismatch after upgrade: got ${ACTUAL_VIZIER_VER}, expected ${EXPECTED_VIZIER_VER}"
+              exit 1
+            fi
+            kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m
+            kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
+          fi
+
+          helm dependency build charts/soc
           VALUES_FILE="tests/e2e/values-ci-external.yaml"
           if [ "$MODE" = "standalone-pem" ]; then VALUES_FILE="tests/e2e/values-ci-standalone-pem.yaml"; fi
           BOB_AUTO_IMG_ARGS=()
@@ -218,7 +372,7 @@ jobs:
             kubectl -n pl rollout status deploy/kelvin --timeout=10m
             kubectl -n pl rollout status deploy/vizier-query-broker --timeout=10m
           fi
-          echo "Waiting for vizier-pem Stirling eBPF probes to reach running state after TLS wiring..."
+          echo "Waiting for vizier-pem Stirling eBPF probes to reach running state after upgrade..."
           for i in $(seq 1 90); do
             if kubectl -n pl logs ds/vizier-pem --tail=300 2>/dev/null | grep -q "Stirling is running."; then
               echo "Stirling is running."
@@ -247,6 +401,69 @@ jobs:
           done
           echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and dynamic tracepoints"
           exit 1
+
+      - name: Verify N-1 to N schema migration and data preservation
+        run: |
+          set -euo pipefail
+          CH_POD="chi-forensic-soc-db-soc-cluster-0-0-0"
+          ERR_PATTERN='DB::Exception|Code: [0-9]+|INSERT.*(error|fail|exception)|(CREATE OR REPLACE VIEW|ALTER TABLE).*(error|fail|exception)'
+          FAILED=0
+
+          check_logs() {
+            local label="$1"
+            shift
+            local logs hits
+            logs="$("$@" 2>/dev/null || true)"
+            hits="$(printf '%s\n' "$logs" | grep -Ei "$ERR_PATTERN" || true)"
+            if [ -n "$hits" ]; then
+              echo "::error::Schema/query errors detected in ${label} after N-1 -> N upgrade:"
+              printf '%s\n' "$hits" | head -n 50
+              FAILED=1
+            else
+              echo "OK: 0 schema/query errors in ${label}."
+            fi
+          }
+
+          check_logs "adaptive-export" kubectl -n pl logs ds/adaptive-export --all-containers=true --since-time="${UPGRADE_START_TS}"
+          check_logs "dx-daemon" kubectl -n honey logs ds/dx-daemon --all-containers=true --since-time="${UPGRADE_START_TS}"
+
+          for ns in honey pl clickhouse; do
+            for job in $(kubectl -n "$ns" get jobs -o name 2>/dev/null | grep -Ei 'schema|init|migrat' || true); do
+              check_logs "${ns}/${job}" kubectl -n "$ns" logs "$job" --all-containers=true --since-time="${UPGRADE_START_TS}"
+            done
+          done
+
+          if [ "${FAILED}" -ne 0 ]; then
+            exit 1
+          fi
+
+          # Verify deterministic marker row survived the in-place upgrade.
+          POST_MARKER_CNT="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
+            "SELECT count() FROM forensic_db.ci_upgrade_marker WHERE id = '${UPGRADE_MARKER_ID}'")"
+          echo "Post-upgrade marker count for ${UPGRADE_MARKER_ID}: ${POST_MARKER_CNT}"
+          if [ "${POST_MARKER_CNT}" -ne 1 ]; then
+            echo "::error::Pre-upgrade marker row ${UPGRADE_MARKER_ID} missing after upgrade (count=${POST_MARKER_CNT})!"
+            exit 1
+          fi
+          kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
+            "DROP TABLE IF EXISTS forensic_db.ci_upgrade_marker"
+
+          # Verify all pre-upgrade populated forensic_db tables preserved their rows.
+          if [ -s /tmp/pre-upgrade-ch-counts.tsv ]; then
+            while IFS=$'\t' read -r tbl pre_cnt; do
+              [ -z "$tbl" ] && continue
+              post_cnt="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q "SELECT count() FROM forensic_db.\`${tbl}\`" 2>/dev/null || echo -1)"
+              echo "Row count ${tbl}: pre=${pre_cnt} post=${post_cnt}"
+              if [ "${post_cnt}" -lt "${pre_cnt}" ]; then
+                echo "::error::Row count regressed for forensic_db.${tbl}: pre=${pre_cnt} > post=${post_cnt}"
+                FAILED=1
+              fi
+            done < /tmp/pre-upgrade-ch-counts.tsv
+          fi
+          if [ "${FAILED}" -ne 0 ]; then
+            exit 1
+          fi
+          echo "Verified N-1 -> N in-place upgrade: 0 schema/insert errors and 100% pre-upgrade forensic_db data preserved."
 
       - name: Fetch public dx/* PxL views
         run: |
@@ -387,6 +604,8 @@ jobs:
     steps:
       - name: Checkout soc
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
 
       - name: Setup Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -473,6 +692,69 @@ jobs:
           done
           echo "::error::Timed out waiting for forensic_db schema (${OBJ_CNT:-0}/142) and dynamic tracepoints"
           exit 1
+
+      - name: Verify N-1 to N schema migration and data preservation
+        run: |
+          set -euo pipefail
+          CH_POD="chi-forensic-soc-db-soc-cluster-0-0-0"
+          ERR_PATTERN='DB::Exception|Code: [0-9]+|INSERT.*(error|fail|exception)|(CREATE OR REPLACE VIEW|ALTER TABLE).*(error|fail|exception)'
+          FAILED=0
+
+          check_logs() {
+            local label="$1"
+            shift
+            local logs hits
+            logs="$("$@" 2>/dev/null || true)"
+            hits="$(printf '%s\n' "$logs" | grep -Ei "$ERR_PATTERN" || true)"
+            if [ -n "$hits" ]; then
+              echo "::error::Schema/query errors detected in ${label} after N-1 -> N upgrade:"
+              printf '%s\n' "$hits" | head -n 50
+              FAILED=1
+            else
+              echo "OK: 0 schema/query errors in ${label}."
+            fi
+          }
+
+          check_logs "adaptive-export" kubectl -n pl logs ds/adaptive-export --all-containers=true --since-time="${UPGRADE_START_TS}"
+          check_logs "dx-daemon" kubectl -n honey logs ds/dx-daemon --all-containers=true --since-time="${UPGRADE_START_TS}"
+
+          for ns in honey pl clickhouse; do
+            for job in $(kubectl -n "$ns" get jobs -o name 2>/dev/null | grep -Ei 'schema|init|migrat' || true); do
+              check_logs "${ns}/${job}" kubectl -n "$ns" logs "$job" --all-containers=true --since-time="${UPGRADE_START_TS}"
+            done
+          done
+
+          if [ "${FAILED}" -ne 0 ]; then
+            exit 1
+          fi
+
+          # Verify deterministic marker row survived the in-place upgrade.
+          POST_MARKER_CNT="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
+            "SELECT count() FROM forensic_db.ci_upgrade_marker WHERE id = '${UPGRADE_MARKER_ID}'")"
+          echo "Post-upgrade marker count for ${UPGRADE_MARKER_ID}: ${POST_MARKER_CNT}"
+          if [ "${POST_MARKER_CNT}" -ne 1 ]; then
+            echo "::error::Pre-upgrade marker row ${UPGRADE_MARKER_ID} missing after upgrade (count=${POST_MARKER_CNT})!"
+            exit 1
+          fi
+          kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q \
+            "DROP TABLE IF EXISTS forensic_db.ci_upgrade_marker"
+
+          # Verify all pre-upgrade populated forensic_db tables preserved their rows.
+          if [ -s /tmp/pre-upgrade-ch-counts.tsv ]; then
+            while IFS=$'\t' read -r tbl pre_cnt; do
+              [ -z "$tbl" ] && continue
+              post_cnt="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client -q "SELECT count() FROM forensic_db.\`${tbl}\`" 2>/dev/null || echo -1)"
+              echo "Row count ${tbl}: pre=${pre_cnt} post=${post_cnt}"
+              if [ "${post_cnt}" -lt "${pre_cnt}" ]; then
+                echo "::error::Row count regressed for forensic_db.${tbl}: pre=${pre_cnt} > post=${post_cnt}"
+                FAILED=1
+              fi
+            done < /tmp/pre-upgrade-ch-counts.tsv
+          fi
+          if [ "${FAILED}" -ne 0 ]; then
+            exit 1
+          fi
+          echo "Verified N-1 -> N in-place upgrade: 0 schema/insert errors and 100% pre-upgrade forensic_db data preserved."
 
       - name: Deploy Envoy Gateway v1.9.4 quickstart & generate HTTP/HTTPS/WebSocket traffic
         run: |
