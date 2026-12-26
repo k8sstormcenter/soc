@@ -33,7 +33,7 @@ concurrency:
 
 env:
   K3S_VERSION: "v1.33.3+k3s1"
-  PIXIE_OPERATOR_VERSION: "0.2.3-beta.8"
+  PIXIE_OPERATOR_VERSION: "0.2.3-deodorant-rc.1"
   PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
   PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
   PXL_VIEWS_REF: "feat/pxl-kelvin-arrow-sbob"
@@ -45,15 +45,15 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout soc
-        uses: actions/checkout@v4
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
 
       - name: Setup Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v3.17.3
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.24"
           cache-dependency-path: tests/e2e/go.sum
@@ -96,7 +96,7 @@ jobs:
           go test -v -run 'TestWipeState|TestRuleAlertBinding' .
 
       - name: Setup Node for Playwright UI E2E typecheck
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
 
@@ -113,15 +113,15 @@ jobs:
     needs: helm-lint-and-template
     steps:
       - name: Checkout soc
-        uses: actions/checkout@v4
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
 
       - name: Setup Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v3.17.3
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.24"
           cache-dependency-path: tests/e2e/go.sum
@@ -270,7 +270,7 @@ jobs:
 
       - name: Upload dx view perf benchmark report
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dx-view-perf-benchmark
           path: /tmp/dx-view-perf-benchmark.json
@@ -290,7 +290,7 @@ jobs:
 
       - name: Setup Node for Playwright UI E2E
         if: ${{ inputs.pixie_mode != 'standalone-pem' && steps.ui_e2e_gate.outputs.enabled == 'true' }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
 
@@ -309,7 +309,7 @@ jobs:
 
       - name: Upload Playwright UI E2E report
         if: ${{ always() && inputs.pixie_mode != 'standalone-pem' && steps.ui_e2e_gate.outputs.enabled == 'true' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-ui-e2e-report
           path: |
@@ -386,15 +386,15 @@ jobs:
     needs: helm-lint-and-template
     steps:
       - name: Checkout soc
-        uses: actions/checkout@v4
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
 
       - name: Setup Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v3.17.3
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.24"
           cache-dependency-path: tests/e2e/go.sum
