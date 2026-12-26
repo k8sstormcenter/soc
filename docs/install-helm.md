@@ -122,7 +122,7 @@ Do **not** re-enable `hostProfiles=true` or raise `maxDuration` afterward on a n
 | Value | Default | Purpose |
 |---|---|---|
 | `pixie.mode` | `external` | `external` or `standalone-pem` |
-| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.9` | Standalone PEM image |
+| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.11` | Standalone PEM image |
 | `pixie.standalonePem.tableStoreLimitMB` | `384` | Table store memory limit (MiB) |
 | `pixie.standalonePem.bpfLoopLimit` | `""` | Optional `--stirling_bpf_loop_limit` override (empty auto-selects highest kernel-supported tier) |
 | `pixie.standalonePem.startupTracepointsConfigMap` | `""` | Optional ConfigMap with `tracepoints.json` |

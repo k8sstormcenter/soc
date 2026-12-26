@@ -3,21 +3,21 @@ status: draft
 sbob_go_ref: v0.9.2
 components:
   vizier:
-    version: 0.14.23-beta.5
+    version: 0.14.23-beta.11
     operator_version: 0.2.3-beta.6
   cloud_ui:
-    tag: 0.0.110-beta.3
+    tag: 0.0.110-beta.11
     commit: 9975eebfd2413c7d89c82020d66ec54bab02f4ef
   adaptive_export:
     repository: docker.io/tanzeee/adaptive-export
-    tag: 0.16.99-rc25
-    digest: sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b
+    tag: 0.16.99-rc30
+    digest: sha256:184b20b68cf992c9e684434c62d9c9f9db6aeb9c4242b28f658e84b2236f1e00
   dx_daemon:
     repository: docker.io/tanzeee/dx-daemon
-    tag: ""
-    digest: ""
+    tag: 0.6.0-anvil-rc2
+    digest: sha256:998c782b711398aec81bc2ed40b64558045e50a6d977f9fe46cab5e20ce33eb3
   bob_daemon:
-    chart: 1.41.0-duckling291-rc5
+    chart: 1.41.0-duckling292-rc1
     image_tag: v0.1.0-lts291-daba55b5@sha256:9ec09feff172e17a49c5609f8db672567fd3b5dc55f09ad0abbd56e07ec946ac
     storage_tag: m3-bcef8eb9-lts291@sha256:359cc0a59e027cc6332778f2cbd293dac6574dde9255af88e306d108339e52b6
     build_tags: "directalerts"
