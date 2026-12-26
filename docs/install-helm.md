@@ -136,6 +136,7 @@ Do **not** re-enable `hostProfiles=true` or raise `maxDuration` afterward on a n
 | `wipeState.forensicDb` | `true` | Drop only `forensic_db`, then restart `adaptive-export` before `dx-daemon` |
 | `wipeState.pixieMetadata` | `true` | Wipe `vizier-metadata` PebbleDB and restart Vizier components (or `vizier-pem` in `standalone-pem` mode) |
 | `wipeState.learnedProfiles` | `false` | Delete learned `ContainerProfile`s and non-`User` `RuntimeProfile`s |
+| `corpusVerifier.enabled` | `false` | Opt-in read-only verifier access for `system:serviceaccount:soc-corpus-check:verifier` (dedicated `forensic_analyst` ClickHouse leaf in `honey/soc-corpus-verifier-clickhouse-tls` + Vizier bound-SA subject) |
 
 ## Uninstall
 

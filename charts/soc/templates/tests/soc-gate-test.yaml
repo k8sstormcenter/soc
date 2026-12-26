@@ -1,0 +1,215 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-gate-test
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-5"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-gate-test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-5"
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces", "pods", "pods/log"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apiregistration.k8s.io"]
+    resources: ["apiservices"]
+    verbs: ["get", "list"]
+  - apiGroups: ["profiles.sbob"]
+    resources: ["runtimeprofiles"]
+    verbs: ["get", "list"]
+  - apiGroups: ["spdx.softwarecomposition.kubescape.io"]
+    resources: ["containerprofiles"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}-gate-test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-5"
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-gate-test
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}-gate-test
+{{- if .Values.clickhouse.enabled }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-gate-test-ch
+  namespace: clickhouse
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-5"
+rules:
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-gate-test-ch
+  namespace: clickhouse
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-5"
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-gate-test
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-gate-test-ch
+{{- end }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-gate-test
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  serviceAccountName: {{ .Release.Name }}-gate-test
+  restartPolicy: Never
+  containers:
+    - name: gate
+      image: {{ include "soc.hookImage" . }}
+      command:
+        - sh
+        - -c
+        - |
+          set -eu
+          fail() { echo "FAIL: $*" >&2; exit 1; }
+          pass() { echo "PASS: $*"; }
+
+          # 1. Core stack pods Running, Ready, and 0 restarts.
+          NAMESPACES="pl honey{{- if .Values.clickhouse.enabled }} clickhouse{{- end }}"
+          for ns in $NAMESPACES; do
+            lines="$(kubectl -n "$ns" get pods -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.phase}{"\t"}{range .status.initContainerStatuses[*]}{.restartCount}{","}{end}{"\t"}{range .status.containerStatuses[*]}{.ready}{":"}{.restartCount}{","}{end}{"\n"}{end}')"
+            [ -n "$lines" ] || fail "no pods found in namespace $ns"
+            running=0
+            printf '%s\n' "$lines" | while IFS="$(printf '\t')" read -r name phase init_rs ctr_rs; do
+              [ -n "$name" ] || continue
+              if [ "$phase" = "Succeeded" ]; then
+                continue
+              fi
+              [ "$phase" = "Running" ] || fail "pod $ns/$name phase=$phase (want Running)"
+              running=$((running + 1))
+              for r in $(printf '%s' "$init_rs" | tr ',' ' '); do
+                [ "$r" = "0" ] || fail "pod $ns/$name initContainer restartCount=$r (want 0)"
+              done
+              for cr in $(printf '%s' "$ctr_rs" | tr ',' ' '); do
+                ready="${cr%%:*}"
+                restarts="${cr#*:}"
+                [ "$ready" = "true" ] || fail "pod $ns/$name has unready container ($cr)"
+                [ "$restarts" = "0" ] || fail "pod $ns/$name container restartCount=$restarts (want 0)"
+              done
+            done
+          done
+          pass "pods Running, Ready, and 0 restarts across $NAMESPACES"
+
+          {{- if .Values.kubescape.enabled }}
+          # 2. Aggregated storage APIServices have non-empty caBundle and Available=True.
+          for api in v1beta1.profiles.sbob v1beta1.spdx.softwarecomposition.kubescape.io; do
+            if kubectl get apiservice "$api" >/dev/null 2>&1; then
+              cab="$(kubectl get apiservice "$api" -o jsonpath='{.spec.caBundle}')"
+              [ -n "$cab" ] || fail "apiservice $api has empty spec.caBundle"
+              avail="$(kubectl get apiservice "$api" -o jsonpath='{range .status.conditions[?(@.type=="Available")]}{.status}{end}')"
+              [ "$avail" = "True" ] || fail "apiservice $api Available=$avail (want True)"
+            fi
+          done
+          pass "aggregated storage APIService caBundle and availability verified"
+          {{- end }}
+
+          {{- if and .Values.clickhouse.enabled .Values.aedx.enabled }}
+          # 3. ClickHouse forensic_db tables & views exist and every object answers SELECT * LIMIT 1.
+          ch_pod="$(kubectl -n clickhouse get pods -l clickhouse.altinity.com/chi=forensic-soc-db -o jsonpath='{.items[0].metadata.name}')"
+          [ -n "$ch_pod" ] || fail "could not locate ClickHouse pod in namespace clickhouse"
+          counts="$(kubectl -n clickhouse exec "$ch_pod" -- clickhouse-client --format=TabSeparated --query \
+            "SELECT countIf(engine != 'View'), countIf(engine = 'View') FROM system.tables WHERE database = 'forensic_db'")"
+          base_n="$(printf '%s' "$counts" | cut -f1)"
+          view_n="$(printf '%s' "$counts" | cut -f2)"
+          [ "${base_n:-0}" -ge 71 ] || fail "forensic_db base tables=${base_n:-0} (want >= 71)"
+          [ "${view_n:-0}" -ge 69 ] || fail "forensic_db views=${view_n:-0} (want >= 69)"
+
+          objs="$(kubectl -n clickhouse exec "$ch_pod" -- clickhouse-client --format=TabSeparated --query \
+            "SELECT name FROM system.tables WHERE database = 'forensic_db' ORDER BY name")"
+          ch_script=""
+          for tbl in $objs; do
+            ch_script="${ch_script}clickhouse-client --query 'SELECT * FROM forensic_db.\`${tbl}\` LIMIT 1 FORMAT Null' >/dev/null || { echo 'BROKEN:${tbl}'; exit 1; }; "
+          done
+          kubectl -n clickhouse exec "$ch_pod" -- sh -c "$ch_script"
+          pass "forensic_db base_tables=$base_n views=$view_n all queryable"
+
+          # 4. Adaptive-export view errors = 0, dx-daemon auth errors = 0, and dynamic taps active within 5m.
+          ae_logs="$(kubectl -n pl logs -l name=adaptive-export --tail=2000 2>/dev/null || true)"
+          if printf '%s\n' "$ae_logs" | grep -Eq 'ERROR view|not \(re\)created'; then
+            fail "adaptive-export logs contain view creation errors"
+          fi
+          dx_logs="$(kubectl -n honey logs -l app.kubernetes.io/name=dx-daemon --tail=2000 2>/dev/null || kubectl -n honey logs -l name=dx-daemon --tail=2000 2>/dev/null || true)"
+          if printf '%s\n' "$dx_logs" | grep -Eiq 'invalid bearer token|unauthenticated'; then
+            fail "dx-daemon logs contain authentication errors"
+          fi
+
+          deadline=$(($(date +%s) + 300))
+          taps_ok=false
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            dx_recent="$(kubectl -n honey logs -l app.kubernetes.io/name=dx-daemon --tail=500 2>/dev/null || kubectl -n honey logs -l name=dx-daemon --tail=500 2>/dev/null || true)"
+            if printf '%s\n' "$dx_recent" | grep -Fq "tap process_forest:" && printf '%s\n' "$dx_recent" | grep -Fq "forest epoch ["; then
+              taps_ok=true
+              break
+            fi
+            sleep 5
+          done
+          $taps_ok || fail "dynamic taps / process_forest epoch did not become active within 5m"
+          pass "adaptive-export, dx-daemon auth, and dynamic taps verified"
+          {{- end }}
+
+          # 5. Test 10 teardown invariant: zero soc-corpus-* namespaces, profiles, or pods left behind.
+          leftover_ns="$(kubectl get namespaces -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | grep '^soc-corpus' || true)"
+          [ -z "$leftover_ns" ] || fail "leftover soc-corpus namespace(s): $leftover_ns"
+
+          if kubectl get runtimeprofiles.profiles.sbob -A >/dev/null 2>&1; then
+            leftover_rp="$(kubectl get runtimeprofiles.profiles.sbob -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"/"}{.metadata.name}{"\t"}{.metadata.labels.app\.kubernetes\.io/part-of}{"\n"}{end}' | grep -E '(^soc-corpus|/soc-corpus|	soc-corpus$)' || true)"
+            [ -z "$leftover_rp" ] || fail "leftover soc-corpus RuntimeProfile(s): $leftover_rp"
+          fi
+
+          if kubectl get containerprofiles.spdx.softwarecomposition.kubescape.io -A >/dev/null 2>&1; then
+            leftover_cp="$(kubectl get containerprofiles.spdx.softwarecomposition.kubescape.io -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"/"}{.metadata.name}{"\n"}{end}' | grep -E '(^soc-corpus|/soc-corpus)' || true)"
+            [ -z "$leftover_cp" ] || fail "leftover soc-corpus ContainerProfile(s): $leftover_cp"
+          fi
+
+          leftover_pods="$(kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"/"}{.metadata.name}{"\t"}{range .spec.containers[*]}{.image}{","}{end}{"\n"}{end}' | grep 'soc-corpus' || true)"
+          [ -z "$leftover_pods" ] || fail "leftover soc-corpus pod(s)/container(s): $leftover_pods"
+          pass "zero soc-corpus leftovers (namespaces=0, profiles=0, pods=0)"
+      env:
+        - name: HOME
+          value: /tmp
+      {{- include "soc.podSecurity" . | nindent 6 }}
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: tmp
+      emptyDir: {}

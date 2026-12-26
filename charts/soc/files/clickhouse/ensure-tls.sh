@@ -28,11 +28,16 @@
 #   CH_TLS_DAYS        validity in days, 2..397           default 365
 #   CH_TLS_RENEW_DAYS  made anew this many days before
 #                      the end, 1..CH_TLS_DAYS-1          default 30
-#   CLUSTER_DOMAIN     the cluster's DNS domain           default cluster.local
+#   CLUSTER_DOMAIN           the cluster's DNS domain           default cluster.local
+#   CORPUS_VERIFIER_ENABLED  also mint/keep a dedicated CN=forensic_analyst
+#                            leaf in honey/soc-corpus-verifier-clickhouse-tls
+#                            when "true"; delete it otherwise   default false
 set -eu
 CH_NS=clickhouse
 CHI=forensic-soc-db
 SERVER=forensic-soc-db-tls
+CORPUS_VERIFIER_SECRET=soc-corpus-verifier-clickhouse-tls
+CORPUS_VERIFIER_ENABLED=${CORPUS_VERIFIER_ENABLED:-false}
 # Where each user's certificate goes: user:namespace:Secret. A user of
 # installation.yaml without a line here stops the run, and so does a line
 # without its user.
@@ -106,6 +111,12 @@ if has "$CH_NS" "$SERVER"; then
     done
     has honey dx-server-tls \
       || echo "  missing: Secret honey/dx-server-tls with a server certificate of that authority for dx-daemon"
+    if [ "$CORPUS_VERIFIER_ENABLED" = "true" ]; then
+      has honey "$CORPUS_VERIFIER_SECRET" \
+        || echo "  missing: Secret honey/$CORPUS_VERIFIER_SECRET with a client certificate of that authority for CN forensic_analyst"
+    else
+      kubectl -n honey delete secret "$CORPUS_VERIFIER_SECRET" --ignore-not-found >/dev/null
+    fi
     ensure_ch_secret
     exit 0
   fi
@@ -126,6 +137,11 @@ if has "$CH_NS" "$SERVER"; then
     has "${spot%%:*}" "${spot#*:}" || complete=false
   done
   has honey dx-server-tls || complete=false
+  if [ "$CORPUS_VERIFIER_ENABLED" = "true" ]; then
+    has honey "$CORPUS_VERIFIER_SECRET" || complete=false
+  else
+    kubectl -n honey delete secret "$CORPUS_VERIFIER_SECRET" --ignore-not-found >/dev/null
+  fi
   if $complete \
     && kubectl -n "$CH_NS" get secret "$SERVER" -o jsonpath='{.data.tls\.crt}' | base64 -d \
     | openssl x509 -noout -checkend $((RENEW_DAYS * 86400)) >/dev/null 2>&1; then
@@ -183,6 +199,9 @@ for user in $USERS; do
   leaf "$user" "$user" client.ext
 done
 leaf dx-server "dx-daemon.honey.svc.$CLUSTER_DOMAIN" dx-server.ext
+if [ "$CORPUS_VERIFIER_ENABLED" = "true" ]; then
+  leaf corpus-verifier "forensic_analyst" client.ext
+fi
 rm -f ca.key
 
 put() { # namespace, Secret, name of the pair
@@ -196,6 +215,11 @@ for user in $USERS; do
   put "${spot%%:*}" "${spot#*:}" "$user"
 done
 put honey dx-server-tls dx-server
+if [ "$CORPUS_VERIFIER_ENABLED" = "true" ]; then
+  put honey "$CORPUS_VERIFIER_SECRET" corpus-verifier
+else
+  kubectl -n honey delete secret "$CORPUS_VERIFIER_SECRET" --ignore-not-found >/dev/null
+fi
 ensure_ch_secret
 if $renewal || ! $had_pl_tls; then
   restart_vizier_if_present

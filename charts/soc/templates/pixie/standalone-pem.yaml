@@ -73,7 +73,7 @@ spec:
         - {name: PL_HOST_PATH, value: "/host"}
         - {name: PL_TABLE_STORE_DATA_LIMIT_MB, value: {{ .Values.pixie.standalonePem.tableStoreLimitMB | quote }}}
         - {name: PL_PEM_DIRECT_QUERY_AUDIENCE, value: "px-soc"}
-        - {name: PL_PEM_DIRECT_QUERY_ALLOWED_SUBJECTS, value: "system:serviceaccount:honey:dx-daemon,system:serviceaccount:pl:pl-adaptive-export-service-account"}
+        - {name: PL_PEM_DIRECT_QUERY_ALLOWED_SUBJECTS, value: "system:serviceaccount:honey:dx-daemon,system:serviceaccount:pl:pl-adaptive-export-service-account{{- if .Values.corpusVerifier.enabled }},system:serviceaccount:soc-corpus-check:verifier{{- end }}"}
         {{- if .Values.pixie.standalonePem.enableTLSTracing }}
         - {name: PX_STIRLING_ENABLE_TLS_TRACING, value: "1"}
         {{- end }}
@@ -111,7 +111,7 @@ spec:
           privileged: true
         volumeMounts:
         - {name: sys, mountPath: /sys, readOnly: true}
-        - {name: host-root, mountPath: /host, readOnly: true}
+        - {name: host-root, mountPath: /host, mountPropagation: HostToContainer, readOnly: true}
         - {name: tmp, mountPath: /tmp}
         {{- if .Values.clickhouse.enabled }}
         - {name: clickhouse-certs, mountPath: /clickhouse-certs, readOnly: true}
