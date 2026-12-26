@@ -105,7 +105,7 @@ spec:
       imagePullSecrets: [{name: adaptive-export-pull}]
       containers:
       - name: adaptive-export
-        image: docker.io/tanzeee/adaptive-export:0.16.99-bastion-rc1@sha256:cf1d9deb84da3c2895379c6779ad4c52ca8a9c6c4b788419dd8fa58a9e8896fd
+        image: docker.io/tanzeee/adaptive-export:0.16.99-citadel-rc1@sha256:76d4f1a2fe4305cb2db09e06bcfde44be91d403da7d721c07ba66805bb5b1096
         ports:
         - {name: control, containerPort: 9100, hostPort: 9100}
         resources:
