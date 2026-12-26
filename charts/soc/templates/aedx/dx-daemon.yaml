@@ -22,6 +22,12 @@ rules:
 - apiGroups: ["cilium.io"]
   resources: ["ciliumnodes"]
   verbs: ["get", "list"]
+- apiGroups: ["security-profiles-operator.x-k8s.io"]
+  resources: ["apparmorprofiles", "securityprofilenodestatuses"]
+  verbs: ["get", "list"]
+- apiGroups: ["sbob.k8sstormcenter.io"]
+  resources: ["apparmorattachments"]
+  verbs: ["get", "list"]
 - nonResourceURLs: ["/openid/v1/jwks"]
   verbs: ["get"]
 ---
@@ -37,7 +43,7 @@ metadata: {name: dx-daemon-kssync, namespace: honey}
 rules:
 - apiGroups: ["coordination.k8s.io"]
   resources: ["leases"]
-  resourceNames: ["dx-kssync"]
+  resourceNames: ["dx-kssync", "dx-apparmor"]
   verbs: ["get", "update"]
 - apiGroups: ["coordination.k8s.io"]
   resources: ["leases"]
@@ -135,6 +141,9 @@ spec:
         # Server certificate for :9099 P2 scrubber / findings endpoint (serverAuth only).
         - {name: dx-server-tls, mountPath: /etc/dx-server-tls, readOnly: true}
         - {name: px-soc-token, mountPath: /var/run/secrets/px-soc, readOnly: true}
+        {{- if not (eq .Values.aedx.dxDaemon.mountHostLogs false) }}
+        - {name: host-var-log, mountPath: /host/var/log, readOnly: true}
+        {{- end }}
         {{- with .Values.aedx.dxDaemon.extraVolumeMounts }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -152,6 +161,10 @@ spec:
               audience: px-soc
               expirationSeconds: 600
               path: token
+      {{- if not (eq .Values.aedx.dxDaemon.mountHostLogs false) }}
+      - name: host-var-log
+        hostPath: {path: /var/log}
+      {{- end }}
       {{- with .Values.aedx.dxDaemon.extraVolumes }}
       {{- toYaml . | nindent 6 }}
       {{- end }}
