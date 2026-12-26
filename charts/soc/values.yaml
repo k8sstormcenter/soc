@@ -125,6 +125,7 @@ bob-daemon:
       # is also a failed POST (DNS: no such host) logged at warn — one per alert.
       # The path that feeds ClickHouse is stdoutExporter -> vector, chart default.
       alertManagerExporterUrls: []
+      hostNetworkSensor: enable
       maxLearningPeriod: 24h
       learningPeriod: 10m
       updatePeriod: 10000m
