@@ -33,7 +33,7 @@ concurrency:
 
 env:
   K3S_VERSION: "v1.33.3+k3s1"
-  PIXIE_OPERATOR_VERSION: "0.2.3-beta.8"
+  PIXIE_OPERATOR_VERSION: "0.2.3-deodorant-rc.1"
   PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
   PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
   PXL_VIEWS_REF: "feat/pxl-kelvin-arrow-sbob"
