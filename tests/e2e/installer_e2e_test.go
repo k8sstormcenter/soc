@@ -662,6 +662,306 @@ func TestAllPixieTables(t *testing.T) {
 	})
 }
 
+type k8sNodeList struct {
+	Items []struct {
+		Metadata struct {
+			Name string `json:"name"`
+		} `json:"metadata"`
+		Status struct {
+			Conditions []struct {
+				Type   string `json:"type"`
+				Status string `json:"status"`
+			} `json:"conditions"`
+			Addresses []struct {
+				Type    string `json:"type"`
+				Address string `json:"address"`
+			} `json:"addresses"`
+		} `json:"status"`
+	} `json:"items"`
+}
+
+type readyNodeInfo struct {
+	name     string
+	matchSet map[string]bool
+}
+
+func discoverReadyNodes(t *testing.T) []readyNodeInfo {
+	t.Helper()
+	out, err := kubectlRun("", "get", "nodes", "-o", "json")
+	if err != nil {
+		t.Fatalf("list kubernetes nodes: %v", err)
+	}
+	var list k8sNodeList
+	if err := json.Unmarshal([]byte(out), &list); err != nil {
+		t.Fatalf("parse nodes json: %v", err)
+	}
+	var nodes []readyNodeInfo
+	for _, item := range list.Items {
+		ready := false
+		for _, c := range item.Status.Conditions {
+			if c.Type == "Ready" && c.Status == "True" {
+				ready = true
+				break
+			}
+		}
+		if !ready {
+			continue
+		}
+		m := map[string]bool{item.Metadata.Name: true}
+		for _, addr := range item.Status.Addresses {
+			if addr.Type == "Hostname" && addr.Address != "" {
+				m[addr.Address] = true
+			}
+		}
+		nodes = append(nodes, readyNodeInfo{name: item.Metadata.Name, matchSet: m})
+	}
+	if len(nodes) == 0 {
+		t.Fatalf("no Ready Kubernetes nodes discovered")
+	}
+	return nodes
+}
+
+type processForestHostStats struct {
+	hostname    string
+	total       int64
+	forks       int64
+	execs       int64
+	noStart     int64
+	futureStart int64
+	newestUnix  int64
+	nowUnix     int64
+}
+
+func parseProcessForestStats(raw string) ([]processForestHostStats, error) {
+	var stats []processForestHostStats
+	for _, line := range strings.Split(strings.TrimSpace(raw), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		parts := strings.Split(line, "\t")
+		if len(parts) != 8 {
+			return nil, fmt.Errorf("unexpected column count %d in row %q (want 8)", len(parts), line)
+		}
+		vals := make([]int64, 7)
+		for i := 0; i < 7; i++ {
+			v, err := strconv.ParseInt(strings.TrimSpace(parts[i+1]), 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("parse col %d (%q) in row %q: %w", i+1, parts[i+1], line, err)
+			}
+			vals[i] = v
+		}
+		stats = append(stats, processForestHostStats{
+			hostname:    strings.TrimSpace(parts[0]),
+			total:       vals[0],
+			forks:       vals[1],
+			execs:       vals[2],
+			noStart:     vals[3],
+			futureStart: vals[4],
+			newestUnix:  vals[5],
+			nowUnix:     vals[6],
+		})
+	}
+	return stats, nil
+}
+
+func colIndex(cols []string, want string) int {
+	for i, c := range cols {
+		if c == want {
+			return i
+		}
+	}
+	return -1
+}
+
+// TestProcessForestAndClockHealth (T7 regression gate) verifies that
+// forensic_db.dx_process_forest is populated across every Ready node with valid
+// start timestamps and non-future clocks, and in Vizier mode validates live
+// process_forest and conn_stats tables directly through PxL.
+func TestProcessForestAndClockHealth(t *testing.T) {
+	nodes := discoverReadyNodes(t)
+	t.Logf("Discovered %d Ready node(s)", len(nodes))
+	pod := clickHousePod()
+	standalone := isStandalonePEMMode()
+
+	const chQuery = `
+SELECT
+  hostname,
+  count() AS total,
+  countIf(origin = 'fork') AS forks,
+  countIf(origin = 'exec') AS execs,
+  countIf(start_ns = 0) AS no_start,
+  countIf(start_ns > toUnixTimestamp64Nano(now64(9)) + 60000000000) AS future_start,
+  toUnixTimestamp(max(updated_at)) AS newest_unix,
+  toUnixTimestamp(now()) AS now_unix
+FROM forensic_db.dx_process_forest
+WHERE updated_at > now() - INTERVAL 10 MINUTE
+GROUP BY hostname`
+
+	t.Run("clickhouse_dx_process_forest", func(t *testing.T) {
+		deadline := time.Now().Add(60 * time.Second)
+		triggeredExec := false
+		var lastErrs []string
+		var lastRaw string
+
+		for {
+			raw, err := chExec(pod, chQuery)
+			lastRaw = strings.TrimSpace(raw)
+			var errs []string
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("chExec failed: %v", err))
+			} else {
+				rows, parseErr := parseProcessForestStats(raw)
+				if parseErr != nil {
+					errs = append(errs, fmt.Sprintf("parse dx_process_forest stats: %v", parseErr))
+				} else {
+					byHost := make(map[string]processForestHostStats, len(rows))
+					for _, r := range rows {
+						byHost[r.hostname] = r
+					}
+					needActivity := false
+					for _, n := range nodes {
+						var matched *processForestHostStats
+						for h, r := range byHost {
+							if n.matchSet[h] {
+								rc := r
+								matched = &rc
+								break
+							}
+						}
+						if matched == nil || matched.total <= 0 {
+							errs = append(errs, fmt.Sprintf("node %s: missing or total==0 in forensic_db.dx_process_forest (last 10m)", n.name))
+							needActivity = true
+							continue
+						}
+						if matched.noStart != 0 {
+							errs = append(errs, fmt.Sprintf("node %s (%s): found %d row(s) with start_ns == 0", n.name, matched.hostname, matched.noStart))
+						}
+						if !standalone {
+							if matched.forks <= 0 || matched.execs <= 0 {
+								errs = append(errs, fmt.Sprintf("node %s (%s): expected forks>0 and execs>0, got forks=%d execs=%d", n.name, matched.hostname, matched.forks, matched.execs))
+								needActivity = true
+							}
+							if matched.futureStart != 0 {
+								errs = append(errs, fmt.Sprintf("node %s (%s): found %d row(s) with future start_ns (> now+60s)", n.name, matched.hostname, matched.futureStart))
+							}
+							if matched.newestUnix > matched.nowUnix+60 {
+								errs = append(errs, fmt.Sprintf("node %s (%s): newest updated_at=%d is >60s in the future (now=%d)", n.name, matched.hostname, matched.newestUnix, matched.nowUnix))
+							}
+							if matched.newestUnix < matched.nowUnix-600 {
+								errs = append(errs, fmt.Sprintf("node %s (%s): newest updated_at=%d is older than 10m (now=%d)", n.name, matched.hostname, matched.newestUnix, matched.nowUnix))
+							}
+						}
+					}
+					if !standalone && needActivity && !triggeredExec {
+						triggeredExec = true
+						// Best-effort fork+exec trigger so a quiet cluster produces fresh events.
+						_, _ = kubectlRun("", "-n", "honey", "exec", "ds/dx-daemon", "--", "true")
+					}
+				}
+			}
+			if len(errs) == 0 {
+				t.Logf("PASS dx_process_forest health across %d Ready node(s):\n%s", len(nodes), lastRaw)
+				return
+			}
+			lastErrs = errs
+			if time.Now().After(deadline) {
+				break
+			}
+			time.Sleep(3 * time.Second)
+		}
+		t.Fatalf("dx_process_forest health check failed after 60s polling:\n  - %s\nLast ClickHouse output:\n%s", strings.Join(lastErrs, "\n  - "), lastRaw)
+	})
+
+	t.Run("pxl_process_forest_and_conn_stats", func(t *testing.T) {
+		if standalone {
+			t.Skip("skipping Cloud/Broker PxL check in standalone-pem mode")
+		}
+		vz := getVizierClient(t)
+
+		t.Run("process_forest", func(t *testing.T) {
+			const pxl = `import px
+df = px.DataFrame(table='process_forest', start_time='-5m')
+df.time_ns = px.time_to_int64(df.time_)
+px.display(df[['time_ns', 'pid', 'pid_start']].head(50), 'process_forest_check')`
+			tables, cols, dur, err := execPxL(vz, pxl, 45*time.Second)
+			if err != nil {
+				t.Fatalf("execPxL process_forest failed after %s: %v", dur.Round(time.Millisecond), err)
+			}
+			rows := tables["process_forest_check"]
+			hdr := cols["process_forest_check"]
+			if len(rows) == 0 {
+				t.Fatalf("process_forest returned 0 rows in last 5m (dur=%s)", dur.Round(time.Millisecond))
+			}
+			idxTime := colIndex(hdr, "time_ns")
+			idxPID := colIndex(hdr, "pid")
+			idxStart := colIndex(hdr, "pid_start")
+			if idxTime < 0 || idxPID < 0 || idxStart < 0 {
+				t.Fatalf("process_forest missing expected columns in %v", hdr)
+			}
+			nowNS := time.Now().UnixNano()
+			minNS := nowNS - int64(15*time.Minute)
+			maxNS := nowNS + int64(60*time.Second)
+			for i, r := range rows {
+				ts, err := strconv.ParseInt(strings.TrimSpace(r[idxTime]), 10, 64)
+				if err != nil {
+					t.Fatalf("row %d: parse time_ns %q: %v", i, r[idxTime], err)
+				}
+				pid, err := strconv.ParseInt(strings.TrimSpace(r[idxPID]), 10, 64)
+				if err != nil {
+					t.Fatalf("row %d: parse pid %q: %v", i, r[idxPID], err)
+				}
+				pidStart, err := strconv.ParseInt(strings.TrimSpace(r[idxStart]), 10, 64)
+				if err != nil {
+					t.Fatalf("row %d: parse pid_start %q: %v", i, r[idxStart], err)
+				}
+				if pid <= 0 {
+					t.Fatalf("row %d: expected pid > 0, got %d", i, pid)
+				}
+				if pidStart <= 0 {
+					t.Fatalf("row %d: expected pid_start > 0, got %d", i, pidStart)
+				}
+				if ts < minNS || ts > maxNS {
+					t.Fatalf("row %d: time_ns=%d outside [%d, %d] (now=%d) — possible clock-base mismatch", i, ts, minNS, maxNS, nowNS)
+				}
+			}
+			t.Logf("PASS PxL process_forest: verified %d row(s) in %s", len(rows), dur.Round(time.Millisecond))
+		})
+
+		t.Run("conn_stats", func(t *testing.T) {
+			const pxl = `import px
+df = px.DataFrame(table='conn_stats', start_time='-5m')
+df.pid = px.upid_to_pid(df.upid)
+px.display(df[['upid', 'pid']].head(50), 'conn_stats_check')`
+			tables, cols, dur, err := execPxL(vz, pxl, 45*time.Second)
+			if err != nil {
+				t.Fatalf("execPxL conn_stats failed after %s: %v", dur.Round(time.Millisecond), err)
+			}
+			rows := tables["conn_stats_check"]
+			hdr := cols["conn_stats_check"]
+			idxUPID := colIndex(hdr, "upid")
+			idxPID := colIndex(hdr, "pid")
+			if idxUPID < 0 || idxPID < 0 {
+				t.Fatalf("conn_stats missing expected columns in %v", hdr)
+			}
+			for i, r := range rows {
+				upid := strings.TrimSpace(r[idxUPID])
+				pid, err := strconv.ParseInt(strings.TrimSpace(r[idxPID]), 10, 64)
+				if err != nil {
+					t.Fatalf("row %d: parse pid %q: %v", i, r[idxPID], err)
+				}
+				hasUPID := upid != "" && upid != "00000000-0000-0000-0000-000000000000"
+				if hasUPID && pid <= 0 {
+					t.Fatalf("row %d: conn_stats has upid=%q but px.upid_to_pid(upid)=%d", i, upid, pid)
+				}
+				if pid > 0 && !hasUPID {
+					t.Fatalf("row %d: conn_stats has pid=%d but empty/zero upid=%q", i, pid, upid)
+				}
+			}
+			t.Logf("PASS PxL conn_stats: verified %d row(s) in %s", len(rows), dur.Round(time.Millisecond))
+		})
+	})
+}
+
 type visSpec struct {
 	Variables   []visVar        `json:"variables"`
 	GlobalFuncs []visGlobalFunc `json:"globalFuncs"`
