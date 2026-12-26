@@ -4,6 +4,6 @@ dependencies:
   version: 0.26.0
 - name: bob-daemon
   repository: https://k8sstormcenter.github.io/helm-charts
-  version: 1.41.0-duckling295-deodorant-rc1
-digest: sha256:59f06172921744c9e7bfda1c4d990d4af7368651d158a3072dd976ae4909cb40
-generated: "2026-12-26T11:11:12.4432859+01:00"
+  version: 1.41.0-duckling296-echo-rc1
+digest: sha256:a54a2206ed59a26bc82d7e09d59b88930e005884e1b33d0023d1b708e92e0d71
+generated: "2026-12-26T11:52:23.245588342+01:00"

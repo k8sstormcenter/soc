@@ -119,6 +119,9 @@ spec:
         - {name: DX_REQUEST_EFFECT, value: {{ .Values.aedx.dxDaemon.requestEffect | default "2" | quote }}}
         # Read login to ClickHouse: the certificate below names the user.
         - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:8443/forensic_db"}
+        {{- with .Values.aedx.dxDaemon.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         readinessProbe:
           httpGet: {path: /healthz, port: 9099, scheme: HTTPS}
           initialDelaySeconds: 3
@@ -132,6 +135,9 @@ spec:
         # Server certificate for :9099 P2 scrubber / findings endpoint (serverAuth only).
         - {name: dx-server-tls, mountPath: /etc/dx-server-tls, readOnly: true}
         - {name: px-soc-token, mountPath: /var/run/secrets/px-soc, readOnly: true}
+        {{- with .Values.aedx.dxDaemon.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       volumes:
       - name: alert-key
         secret: {secretName: node-agent-direct-jwt}
@@ -146,6 +152,9 @@ spec:
               audience: px-soc
               expirationSeconds: 600
               path: token
+      {{- with .Values.aedx.dxDaemon.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service
