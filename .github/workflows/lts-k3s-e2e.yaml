@@ -424,7 +424,7 @@ jobs:
             DX_LOGS="$(kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null || true)"
             AE_LOGS="$(kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null || true)"
             if [ "${OBJ_CNT:-0}" -ge 142 ] &&
-               printf '%s' "$DX_LOGS" | grep "process_forest RUNNING" >/dev/null &&
+               printf '%s' "$DX_LOGS" | grep -E "process_forest(_v[0-9]+)? RUNNING" >/dev/null &&
                printf '%s' "$AE_LOGS" | grep "dx_nsswitch" >/dev/null; then
               echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
               exit 0
@@ -755,7 +755,7 @@ jobs:
             DX_LOGS="$(kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null || true)"
             AE_LOGS="$(kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null || true)"
             if [ "${OBJ_CNT:-0}" -ge 142 ] &&
-               printf '%s' "$DX_LOGS" | grep "process_forest RUNNING" >/dev/null &&
+               printf '%s' "$DX_LOGS" | grep -E "process_forest(_v[0-9]+)? RUNNING" >/dev/null &&
                printf '%s' "$AE_LOGS" | grep "dx_nsswitch" >/dev/null; then
               echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
               exit 0
