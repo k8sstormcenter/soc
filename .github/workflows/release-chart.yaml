@@ -1,0 +1,169 @@
+name: Release SOC Chart (Signed + SPDX SBOM)
+
+on:
+  push:
+    tags:
+      - 'v*-bastion*'
+      - 'lts-*-bastion*'
+      - 'lts-*-rc*'
+  workflow_dispatch:
+    inputs:
+      chart_version:
+        description: Optional prerelease chart version override (defaults to <Chart.yaml version>-<short_sha>)
+        required: false
+        type: string
+      create_prerelease:
+        description: Create a GitHub pre-release with the chart archive and SPDX 2.3 SBOM
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  package-sign-sbom:
+    name: Package, Push, Sign & Attest SOC OCI Chart
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Install syft
+        uses: anchore/sbom-action/download-syft@v0.24.4
+
+      - name: Resolve chart version and registry owner
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.chart_version }}
+          GITHUB_REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          base_ver="$(grep -E '^version:' charts/soc/Chart.yaml | awk '{print $2}')"
+          short_sha="${GITHUB_SHA::12}"
+          if [ -n "${INPUT_VERSION}" ]; then
+            ver="${INPUT_VERSION#v}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            raw="${REF_NAME#v}"
+            if [[ "${raw}" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+              ver="${raw}"
+            else
+              ver="${base_ver}-${raw}"
+            fi
+          else
+            ver="${base_ver}-${short_sha}"
+          fi
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "Resolved SOC chart version: ${ver}"
+
+      - name: Login to ghcr.io (docker/cosign)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to ghcr.io (helm)
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Package, push, sign, and attest SOC chart
+        env:
+          OWNER: ${{ steps.meta.outputs.owner }}
+          CHART_VER: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/out /tmp/release-assets
+          # Fetch declared Chart.yaml dependencies so helm package succeeds.
+          helm dependency update charts/soc
+          helm package charts/soc --version "${CHART_VER}" -d /tmp/out
+          tgz="/tmp/out/soc-${CHART_VER}.tgz"
+          sbom="/tmp/release-assets/soc-${CHART_VER}.spdx.json"
+
+          # Publish under ghcr.io/<owner>/soc/charts to avoid colliding with
+          # the separate ghcr.io/<owner>/charts/soc package owned by another repo.
+          oci_repo="oci://ghcr.io/${OWNER}/soc/charts"
+          set +e
+          push_out="$(helm push "${tgz}" "${oci_repo}" 2>&1)"
+          push_rc=$?
+          set -e
+          echo "${push_out}"
+          if [ "${push_rc}" -ne 0 ]; then
+            echo "::error::helm push failed with exit code ${push_rc}"
+            exit "${push_rc}"
+          fi
+          digest="$(echo "${push_out}" | awk '/^Digest:/ {print $2}' | tail -n 1)"
+          if [ -z "${digest}" ]; then
+            echo "::error::Failed to parse OCI digest from helm push output"
+            exit 1
+          fi
+
+          oci_ref="ghcr.io/${OWNER}/soc/charts/soc@${digest}"
+          echo "Signing ${oci_ref}"
+          cosign sign --yes "${oci_ref}"
+
+          echo "Generating SPDX 2.3 SBOM for charts/soc"
+          rm -rf /tmp/soc-sbom-src
+          cp -a charts/soc /tmp/soc-sbom-src
+          rm -rf /tmp/soc-sbom-src/charts /tmp/soc-sbom-src/Chart.lock
+          syft "dir:/tmp/soc-sbom-src" -o "spdx-json=${sbom}"
+
+          echo "Attesting SPDX 2.3 SBOM on ${oci_ref}"
+          cosign attest --yes \
+            --predicate "${sbom}" \
+            --type spdxjson \
+            "${oci_ref}"
+
+          cp "${tgz}" /tmp/release-assets/
+          (cd /tmp/release-assets && sha256sum ./* > SHA256SUMS)
+
+      - name: Upload chart and SBOM artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: soc-chart-sbom
+          path: /tmp/release-assets/*
+          if-no-files-found: error
+
+  prerelease:
+    if: ${{ startsWith(github.ref, 'refs/tags/') || inputs.create_prerelease == true }}
+    needs: [package-sign-sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: soc-chart-sbom
+          path: /tmp/release-assets
+
+      - name: Publish GitHub pre-release with SBOM
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('soc-{0}', needs.package-sign-sbom.outputs.version) }}
+          FALLBACK_TAG: v0.1.0-bastion-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          target_tag="${TAG}"
+          if [ -z "${target_tag}" ] || [ "${target_tag}" = "soc-" ]; then
+            target_tag="${FALLBACK_TAG}"
+          fi
+          if gh release view "${target_tag}" >/dev/null 2>&1; then
+            gh release upload "${target_tag}" /tmp/release-assets/* --clobber
+          else
+            gh release create "${target_tag}" /tmp/release-assets/* \
+              --prerelease \
+              --title "SOC chart pre-release ${target_tag}" \
+              --notes "Keyless Sigstore signed OCI chart with SPDX 2.3 SBOM attestation."
+          fi

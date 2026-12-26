@@ -70,8 +70,8 @@ This branch (`lts`) installs these versions:
 |---|---|
 | Pixie (vizier) | `0.14.19-anc10-bpf16` |
 | bob-daemon chart | `1.41.0-duckling290`, images `docker.io/entlein/duckling`  |
-| Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-rc30` |
-| dx | `docker.io/tanzeee/dx-daemon:0.6.0-anvil-rc2` |
+| Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-bastion-rc1` |
+| dx | `docker.io/tanzeee/dx-daemon:0.6.0-bastion-rc2` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
 
 The export and dx images are pinned by digest in `tree/adaptive-export/adaptive-export.yaml`
@@ -94,7 +94,7 @@ export PIXIE_API_KEY=$(px api-key create -s -d soc)
 bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
-px deploy --vizier_version 0.14.23-beta.11 --pem_memory_request 2Gi --pem_memory_limit 4Gi
+px deploy --vizier_version 0.14.23-beta.12 --pem_memory_request 2Gi --pem_memory_limit 4Gi
 export PIXIE_API_KEY=$(px api-key create -s -d soc)
 ```
 
