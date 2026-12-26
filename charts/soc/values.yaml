@@ -35,8 +35,8 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/vizier-pem_image
-      tag: 0.14.23-citadel-rc.1
-      digest: sha256:0d2a907133bb79a254b8184de4273348725f2e8566f1797b1b4e9d62b41043b1
+      tag: 0.14.23-citadel-rc.4
+      digest: sha256:5916bb745596925296d482979bcff772f9a84c91ea5a02d4c33e486548a01c09
     pullSecret: ""
     tableStoreLimitMB: 384
     # Leave empty to let the PEM select the highest kernel-supported BPF loop tier automatically.
