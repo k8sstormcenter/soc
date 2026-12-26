@@ -139,7 +139,7 @@ manifests:
       - name: bob-daemon
         repo: https://k8sstormcenter.github.io/helm-charts
         remoteChart: bob-daemon
-        version: 1.41.0-duckling295-deodorant-rc1
+        version: 1.41.0-duckling296-echo-rc1
         namespace: honey
         createNamespace: true
         valuesFiles:

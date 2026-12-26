@@ -12,6 +12,6 @@ dependencies:
     repository: https://helm.altinity.com
     condition: clickhouse.enabled
   - name: bob-daemon
-    version: 1.41.0-duckling295-deodorant-rc1
+    version: 1.41.0-duckling296-echo-rc1
     repository: https://k8sstormcenter.github.io/helm-charts
     condition: kubescape.enabled

@@ -219,6 +219,10 @@ spec:
           value: "600"
         - name: VERBOSE
           value: "false"
+        {{- with .Values.aedx.adaptiveExport.extraControlSubjects }}
+        - name: ADAPTIVE_CONTROL_ALLOWED_SUBJECTS
+          value: {{ concat (list "system:serviceaccount:honey:dx-daemon" "system:serviceaccount:pl:pl-adaptive-export-service-account") . | join "," | quote }}
+        {{- end }}
         {{- with .Values.aedx.adaptiveExport.extraEnv }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
