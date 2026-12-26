@@ -34,7 +34,7 @@ concurrency:
 env:
   K3S_VERSION: "v1.33.3+k3s1"
   PRIOR_LTS_TAG: "lts-2026.12.26-fury"
-  PIXIE_OPERATOR_VERSION: "0.2.3-fury-rc.2"
+  PIXIE_OPERATOR_VERSION: "0.2.3-gregorian-rc.1"
   PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
   PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
   PXL_VIEWS_REF: "feat/pxl-kelvin-arrow-sbob"
@@ -424,7 +424,7 @@ jobs:
             DX_LOGS="$(kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null || true)"
             AE_LOGS="$(kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null || true)"
             if [ "${OBJ_CNT:-0}" -ge 142 ] &&
-               printf '%s' "$DX_LOGS" | grep "process_forest RUNNING" >/dev/null &&
+               printf '%s' "$DX_LOGS" | grep -E "process_forest(_v[0-9]+)? RUNNING" >/dev/null &&
                printf '%s' "$AE_LOGS" | grep "dx_nsswitch" >/dev/null; then
               echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
               exit 0
@@ -755,7 +755,7 @@ jobs:
             DX_LOGS="$(kubectl -n honey logs ds/dx-daemon --since=15m 2>/dev/null || true)"
             AE_LOGS="$(kubectl -n pl logs ds/adaptive-export --since=15m 2>/dev/null || true)"
             if [ "${OBJ_CNT:-0}" -ge 142 ] &&
-               printf '%s' "$DX_LOGS" | grep "process_forest RUNNING" >/dev/null &&
+               printf '%s' "$DX_LOGS" | grep -E "process_forest(_v[0-9]+)? RUNNING" >/dev/null &&
                printf '%s' "$AE_LOGS" | grep "dx_nsswitch" >/dev/null; then
               echo "forensic_db ready (${OBJ_CNT} objects) and dynamic tracepoints registered."
               exit 0

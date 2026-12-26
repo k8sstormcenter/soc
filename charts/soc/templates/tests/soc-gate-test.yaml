@@ -176,7 +176,7 @@ spec:
           taps_ok=false
           while [ "$(date +%s)" -lt "$deadline" ]; do
             dx_recent="$(kubectl -n honey logs -l app.kubernetes.io/name=dx-daemon --tail=500 2>/dev/null || kubectl -n honey logs -l name=dx-daemon --tail=500 2>/dev/null || true)"
-            if printf '%s\n' "$dx_recent" | grep -Fq "tap process_forest:" && printf '%s\n' "$dx_recent" | grep -Fq "forest epoch ["; then
+            if printf '%s\n' "$dx_recent" | grep -Eq "tap process_forest(_v[0-9]+)?:" && printf '%s\n' "$dx_recent" | grep -Fq "forest epoch ["; then
               taps_ok=true
               break
             fi
