@@ -31,6 +31,9 @@ spec:
         - process
         - exec
         - applicationprofile
+        - "context:kubernetes"
+        - "context:host"
+        - "portability:degraded"
     - description: >-
         Process path is allowed by profile but argument vector does not match
         any profile entry's arg pattern (literal or wildcard ⋯/*)
@@ -63,6 +66,9 @@ spec:
         - process
         - exec
         - applicationprofile
+        - "context:kubernetes"
+        - "context:host"
+        - "portability:degraded"
     - description: Detects unexpected file access that is not in the baseline
       enabled: true
       expressions:
@@ -71,11 +77,9 @@ spec:
           string(event.pid) + ' to ' + event.path
         ruleExpression:
           - eventType: open
-            expression:  >-
-              !cp.was_path_opened(event.containerId, event.path) ||
-              !cp.was_path_opened_with_flags(event.containerId, event.path,
-              event.flags.filter(f, f in ['O_WRONLY', 'O_RDWR', 'O_CREAT', 'O_TRUNC', 'O_APPEND']))
-        uniqueId: event.comm + '_' + event.path
+            expression: >-
+              !cp.was_path_opened_by(event.containerId, event.path, event.exepath)
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.path"
       id: R0002
       isTriggerAlert: true
       mitreTactic: TA0009
@@ -89,6 +93,9 @@ spec:
         - file
         - open
         - applicationprofile
+        - "context:kubernetes"
+        - "context:host"
+        - "portability:generated"
     - description: >-
         Detects unexpected system calls that are not whitelisted by application
         profile
@@ -113,6 +120,9 @@ spec:
         - anomaly
         - syscall
         - applicationprofile
+        - "context:kubernetes"
+        - "context:host"
+        - "portability:generated"
     - description: >-
         Detects unexpected capabilities that are not whitelisted by application
         profile
@@ -124,7 +134,7 @@ spec:
         ruleExpression:
           - eventType: capabilities
             expression: '!cp.was_capability_used(event.containerId, event.capName)'
-        uniqueId: event.comm + '_' + event.capName
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.capName"
       id: R0004
       isTriggerAlert: false
       mitreTactic: TA0002
@@ -137,6 +147,9 @@ spec:
         - anomaly
         - capabilities
         - applicationprofile
+        - "context:kubernetes"
+        - "context:host"
+        - "portability:generated"
     - description: >-
         Detecting unexpected domain requests that are not whitelisted by
         application profile.
@@ -151,7 +164,7 @@ spec:
               event.rcode == 0 &&
               !event.name.endsWith('.svc.cluster.local.') &&
               !cp.is_domain_in_egress(event.containerId, event.name)
-        uniqueId: event.comm + '_' + event.name
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.name"
       id: R0005
       isTriggerAlert: true
       mitreTactic: TA0011
@@ -164,6 +177,7 @@ spec:
         - dns
         - anomaly
         - networkprofile
+        - "portability:generated"
     - description: Detecting a DNS answer for an allowlisted domain that carries an address outside the addresses the profile lists for that domain.
       enabled: true
       expressions:
@@ -177,7 +191,7 @@ spec:
               cp.is_domain_in_egress(event.containerId, event.name) &&
               !cp.is_dns_answer_in_egress(event.containerId, event.name,
               event.addresses)
-        uniqueId: event.comm + '_' + event.name + '_' + event.addresses.join(',')
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.name + '_' + event.addresses.join(',')"
       id: R0013
       isTriggerAlert: true
       mitreTactic: TA0006
@@ -192,6 +206,7 @@ spec:
         - dns
         - anomaly
         - networkprofile
+        - "portability:generated"
     - description: "Detecting non-resolving DNS names that carry a long label, the shape of data smuggled in DNS queries."
       enabled: true
       expressions:
@@ -199,7 +214,7 @@ spec:
         ruleExpression:
           - eventType: dns
             expression: "event.rcode == 3 && !event.name.endsWith('.cluster.local.') && !event.name.endsWith('.in-addr.arpa.') && event.name.split('.').exists(l, size(l) >= 30) && !cp.is_domain_in_egress(event.containerId, event.name)"
-        uniqueId: "event.comm + '_' + event.name"
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.name"
       id: R1032
       isTriggerAlert: true
       mitreTactic: TA0010
@@ -212,6 +227,7 @@ spec:
         - dns
         - exfiltration
         - networkprofile
+        - "portability:degraded"
     - description: Detecting unexpected access to service account token.
       enabled: true
       expressions:
@@ -226,8 +242,8 @@ spec:
                (event.path.startsWith('/var/run/secrets/kubernetes.io/serviceaccount') && event.path.endsWith('/token')) ||
                (event.path.startsWith('/run/secrets/eks.amazonaws.com/serviceaccount') && event.path.endsWith('/token')) ||
                (event.path.startsWith('/var/run/secrets/eks.amazonaws.com/serviceaccount') && event.path.endsWith('/token'))) &&
-              !cp.was_path_opened_with_suffix(event.containerId, '/token')
-        uniqueId: event.comm
+              !cp.was_path_opened_with_suffix_by(event.containerId, '/token', event.exepath)
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm)"
       id: R0006
       isTriggerAlert: true
       mitreTactic: TA0006
@@ -240,6 +256,7 @@ spec:
         - anomaly
         - serviceaccount
         - applicationprofile
+        - "portability:generated"
     - description: Detecting execution of kubernetes client
       enabled: true
       expressions:
@@ -258,9 +275,7 @@ spec:
               event.pktType == 'OUTGOING' &&
               k8s.is_api_server_address(event.dstAddr, event.dstPort) &&
               !cp.was_address_in_egress(event.containerId, event.dstAddr)
-        uniqueId: >-
-          eventType == 'exec' ? 'exec_' + event.comm : 'network_' +
-          event.dstAddr
+        uniqueId: "eventType == 'exec' ? 'exec_' + (event.exepath != '' ? event.exepath : event.comm) : 'network_' + event.dstAddr"
       id: R0007
       isTriggerAlert: false
       mitreTactic: TA0007
@@ -274,6 +289,7 @@ spec:
         - network
         - anomaly
         - applicationprofile
+        - "portability:degraded"
     - description: Detecting reading environment variables from procfs.
       enabled: true
       expressions:
@@ -286,7 +302,7 @@ spec:
               event.path.startsWith('/proc/') && 
               event.path.endsWith('/environ') &&
               !cp.was_path_opened_with_suffix_by(event.containerId, '/environ', event.exepath)
-        uniqueId: event.comm + '_' + event.path
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.path"
       id: R0008
       isTriggerAlert: true
       mitreTactic: TA0006
@@ -300,6 +316,7 @@ spec:
         - procfs
         - environment
         - applicationprofile
+        - "portability:generated"
     - description: Detecting eBPF program load.
       enabled: true
       expressions:
@@ -311,7 +328,7 @@ spec:
             expression: >-
               event.cmd == uint(5) && !cp.was_syscall_used(event.containerId,
               'bpf')
-        uniqueId: event.comm + '_' + 'bpf' + '_' + string(event.cmd)
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + 'bpf' + '_' + string(event.cmd)"
       id: R0009
       isTriggerAlert: true
       mitreTactic: TA0002
@@ -324,6 +341,7 @@ spec:
         - bpf
         - ebpf
         - applicationprofile
+        - "portability:degraded"
     - description: Detecting access to sensitive files.
       enabled: true
       expressions:
@@ -335,7 +353,7 @@ spec:
             expression: >-
               event.path.startsWith('/etc/shadow') &&
               !cp.was_path_opened_by(event.containerId, event.path, event.exepath)
-        uniqueId: event.comm + '_' + event.path
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.path"
       id: R0010
       isTriggerAlert: true
       mitreTactic: TA0006
@@ -348,6 +366,7 @@ spec:
         - files
         - anomaly
         - applicationprofile
+        - "portability:generated"
     - description: >-
         Detecting unexpected egress network traffic that is not whitelisted by
         application profile.
@@ -381,6 +400,7 @@ spec:
         - network
         - anomaly
         - networkprofile
+        - "portability:generated"
     - description: >-
         Detecting unexpected ingress network traffic — an inbound connection whose
         peer is not whitelisted by the application profile ingress.
@@ -413,6 +433,7 @@ spec:
         - network
         - anomaly
         - networkprofile
+        - "portability:generated"
     - description: 'Detecting exec calls that are from malicious source like: /dev/shm'
       enabled: true
       expressions:
@@ -444,6 +465,7 @@ spec:
         - exec
         - signature
         - malicious
+        - "portability:degraded"
     - description: Detecting exec calls of binaries that are not included in the base image
       enabled: true
       expressions:
@@ -472,6 +494,7 @@ spec:
         - binary
         - base image
         - applicationprofile
+        - "portability:degraded"
     - description: Detecting Kernel Module Load.
       enabled: true
       expressions:
@@ -483,7 +506,7 @@ spec:
             expression: >-
               event.syscallName == 'init_module' || event.syscallName ==
               'finit_module' || event.syscallName == 'request_module'
-        uniqueId: event.comm + '_' + event.syscallName + '_' + event.module
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.syscallName + '_' + event.module"
       id: R1002
       isTriggerAlert: true
       mitreTactic: TA0005
@@ -501,6 +524,7 @@ spec:
         - kernel
         - module
         - load
+        - "portability:native"
     - description: Detecting ssh connection to disallowed port
       enabled: false
       expressions:
@@ -513,7 +537,7 @@ spec:
               dyn(event.srcPort) >= 32768 && dyn(event.srcPort) <= 60999 &&
               !(dyn(event.dstPort) in [22, 2022]) &&
               !cp.was_address_in_egress(event.containerId, event.dstIp)
-        uniqueId: event.comm + '_' + event.dstIp + '_' + string(dyn(event.dstPort))
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.dstIp + '_' + string(dyn(event.dstPort))"
       id: R1003
       isTriggerAlert: true
       mitreTactic: TA0008
@@ -528,6 +552,7 @@ spec:
         - port
         - malicious
         - networkprofile
+        - "portability:degraded"
     - description: Detecting exec calls from mounted paths.
       enabled: true
       expressions:
@@ -540,7 +565,7 @@ spec:
               k8s.get_container_mount_paths(event.namespace, event.podName,
               event.containerName).exists(mount, event.exepath.startsWith(mount)
               || parse.get_exec_path(event.args, event.comm, event.exepath).startsWith(mount))
-        uniqueId: event.comm
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm)"
       id: R1004
       isTriggerAlert: true
       mitreTactic: TA0002
@@ -553,6 +578,7 @@ spec:
         - exec
         - mount
         - applicationprofile
+        - "portability:degraded"
     - description: Detecting Fileless Execution
       enabled: true
       expressions:
@@ -582,6 +608,7 @@ spec:
         - fileless
         - execution
         - malicious
+        - "portability:degraded"
     - description: >-
         Detecting Unshare System Call usage, which can be used to escape
         container.
@@ -595,7 +622,7 @@ spec:
             expression: >-
               event.pcomm != 'runc' && !cp.was_syscall_used(event.containerId,
               'unshare')
-        uniqueId: event.comm + '_' + 'unshare'
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + 'unshare'"
       id: R1006
       isTriggerAlert: true
       mitreTactic: TA0004
@@ -614,6 +641,7 @@ spec:
         - unshare
         - anomaly
         - applicationprofile
+        - "portability:generated"
     - description: Detecting XMR Crypto Miners by randomx algorithm usage.
       enabled: true
       expressions:
@@ -638,6 +666,7 @@ spec:
         - crypto
         - miners
         - malicious
+        - "portability:not-applicable"
     - description: Detecting Crypto miners communication by domain
       enabled: true
       expressions:
@@ -691,7 +720,7 @@ spec:
               'xmr.solopool.org.', 'xmr.volt-mine.com.', 'xmr.zeropool.io.',
               'zec.antpool.com.', 'zergpool.com.', 'auto.c3pool.org.',
               'us.monero.herominers.com.', 'xmr.kryptex.network.']
-        uniqueId: event.name + '_' + event.comm
+        uniqueId: "event.name + '_' + (event.exepath != '' ? event.exepath : event.comm)"
       id: R1008
       isTriggerAlert: true
       mitreTactic: TA0011
@@ -710,6 +739,7 @@ spec:
         - miners
         - malicious
         - dns
+        - "portability:native"
     - description: Detecting Crypto Miners by suspicious port usage.
       enabled: true
       expressions:
@@ -723,7 +753,7 @@ spec:
               event.proto == 'TCP' && event.pktType == 'OUTGOING' &&
               event.dstPort in [3333, 45700] &&
               !cp.was_address_in_egress(event.containerId, event.dstAddr)
-        uniqueId: event.comm + '_' + string(event.dstPort)
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + string(event.dstPort)"
       id: R1009
       isTriggerAlert: false
       mitreTactic: TA0040
@@ -738,6 +768,7 @@ spec:
         - miners
         - malicious
         - networkprofile
+        - "portability:generated"
     - description: Detects symlink creation over sensitive files
       enabled: true
       expressions:
@@ -750,7 +781,7 @@ spec:
               (event.oldPath.startsWith('/etc/shadow') ||
               event.oldPath.startsWith('/etc/sudoers')) &&
               !cp.was_path_opened_by(event.containerId, event.oldPath, event.exepath)
-        uniqueId: event.comm + '_' + event.oldPath
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.oldPath"
       id: R1010
       isTriggerAlert: true
       mitreTactic: TA0006
@@ -763,6 +794,7 @@ spec:
         - anomaly
         - symlink
         - applicationprofile
+        - "portability:generated"
     - description: Detecting ld_preload hook techniques.
       enabled: false
       expressions:
@@ -780,7 +812,7 @@ spec:
             expression: >-
               event.path == '/etc/ld.so.preload' && has(event.flagsRaw) &&
               event.flagsRaw != 0
-        uniqueId: 'eventType == ''exec'' ? ''exec_'' + event.comm : ''open_'' + event.path'
+        uniqueId: "eventType == 'exec' ? 'exec_' + (event.exepath != '' ? event.exepath : event.comm) : 'open_' + event.path"
       id: R1011
       isTriggerAlert: true
       mitreTactic: TA0005
@@ -793,6 +825,7 @@ spec:
         - exec
         - malicious
         - applicationprofile
+        - "portability:degraded"
     - description: Detecting hardlink creation over sensitive files.
       enabled: true
       expressions:
@@ -805,7 +838,7 @@ spec:
               (event.oldPath.startsWith('/etc/shadow') ||
               event.oldPath.startsWith('/etc/sudoers')) &&
               !cp.was_path_opened_by(event.containerId, event.oldPath, event.exepath)
-        uniqueId: event.comm + '_' + event.oldPath
+        uniqueId: "(event.exepath != '' ? event.exepath : event.comm) + '_' + event.oldPath"
       id: R1012
       isTriggerAlert: true
       mitreTactic: TA0006
@@ -818,6 +851,7 @@ spec:
         - files
         - malicious
         - applicationprofile
+        - "portability:generated"
     - description: Detecting potentially malicious ptrace usage.
       enabled: true
       expressions:
@@ -841,6 +875,7 @@ spec:
       {{- end }}
         - process
         - malicious
+        - "portability:not-applicable"
     - description: >-
         Detects io_uring operations that were not recorded during the initial
         observation period, indicating potential unauthorized activity.
@@ -852,8 +887,9 @@ spec:
           string(event.flagsRaw) : '0') + ' in ' + event.comm + '.'
         ruleExpression:
           - eventType: iouring
-            expression: 'true'
-        uniqueId: string(event.opcode) + '_' + event.comm
+            expression: >-
+              !(string(event.opcode) in ['0', '6', '7', '11', '12', '14', '15', '29'])
+        uniqueId: "string(event.opcode) + '_' + (event.exepath != '' ? event.exepath : event.comm)"
       id: R1030
       isTriggerAlert: true
       mitreTactic: TA0005
@@ -866,6 +902,7 @@ spec:
         - syscalls
         - io_uring
         - applicationprofile
+        - "portability:degraded"
     - description: >-
         Detects plaintext exec API calls intercepted from kubelet TLS
         connections, indicating potential unauthorized command execution via the
@@ -893,6 +930,7 @@ spec:
         - tls
         - exec
         - container_administration_command
+        - "portability:not-applicable"
     - description: >-
         Detects when a previously signed ApplicationProfile or
         NetworkNeighborhood has been tampered with (signature no longer
@@ -914,6 +952,7 @@ spec:
         - integrity
         - signature
         - tamper
+        - "portability:not-applicable"
     - description: >-
         Detects exec operations on pods via the Kubernetes admission webhook
         (PodExecOptions CONNECT).
@@ -939,3 +978,4 @@ spec:
         - admission
         - exec
 {{- end }}
+        - "portability:native"
