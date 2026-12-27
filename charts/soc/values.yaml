@@ -68,8 +68,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-heroic-rc3
-      digest: sha256:872b5e27b24cbb38757b1952427193d4f9ca1b4289804d3f41630cca1fb7a139
+      tag: 0.6.0-heroic-rc4
+      digest: sha256:b420bbfea33d363b3ec2240639ee26f2362b40f4f07e42e4c86829b6b898714a
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
