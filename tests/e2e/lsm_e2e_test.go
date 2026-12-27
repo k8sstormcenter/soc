@@ -21,21 +21,23 @@ import (
 )
 
 const (
-	lsmTestNS          = "default"
-	lsmTestWorkload    = "lsm-e2e-app"
-	lsmTestContainer   = "app"
-	lsmTestSBOBName    = "default/lsm-e2e-sbob"
-	lsmTestInstanceID  = "apiVersion-apps-v1/namespace-default/kind-Deployment/name-lsm-e2e-app/containerName-app"
-	lsmComplainProfile = "lsm-e2e-app-c"
-	lsmEnforceProfile  = "lsm-e2e-app-e"
-	lsmSelinuxComplain = "lsm-e2e-selinux-c"
-	lsmSelinuxEnforce  = "lsm-e2e-selinux-e"
-	lsmSelinuxTypeC    = "lsm_e2e_selinux_c.process"
-	lsmSelinuxTypeE    = "lsm_e2e_selinux_e.process"
-	lsmAuditLogPath    = "/var/log/audit/audit.log"
-	lsmTestImage       = "busybox:1.36.1"
-	lsmBlockedSecret   = "/tmp/lsm-blocked-secret"
-	lsmAuditProbePath  = "/tmp/lsm-audit-probe"
+	lsmTestNS            = "default"
+	lsmTestWorkload      = "lsm-e2e-app"
+	lsmTestContainer     = "app"
+	lsmTestSBOBName      = "default/lsm-e2e-sbob"
+	lsmTestInstanceID    = "apiVersion-apps-v1/namespace-default/kind-Deployment/name-lsm-e2e-app/containerName-app"
+	lsmComplainProfile   = "lsm-e2e-app-c"
+	lsmEnforceProfile    = "lsm-e2e-app-e"
+	lsmSelinuxWorkload   = "lsm-e2e-selinux-app"
+	lsmSelinuxInstanceID = "apiVersion-apps-v1/namespace-default/kind-Deployment/name-lsm-e2e-selinux-app/containerName-app"
+	lsmSelinuxComplain   = "lsm-e2e-selinux-c"
+	lsmSelinuxEnforce    = "lsm-e2e-selinux-e"
+	lsmSelinuxTypeC      = "lsm_e2e_selinux_c.process"
+	lsmSelinuxTypeE      = "lsm_e2e_selinux_e.process"
+	lsmAuditLogPath      = "/var/log/audit/audit.log"
+	lsmTestImage         = "busybox:1.36.1"
+	lsmBlockedSecret     = "/tmp/lsm-blocked-secret"
+	lsmAuditProbePath    = "/tmp/lsm-audit-probe"
 )
 
 const apparmorComplainProfileText = `#include <tunables/global>
@@ -270,7 +272,7 @@ spec:
 	}
 }
 
-func deployLSMWorkload(t *testing.T, modeLabel, securityContextYAML, cmdScript string) {
+func deployLSMWorkload(t *testing.T, workloadName, modeLabel, securityContextYAML, cmdScript string) {
 	t.Helper()
 	deployYAML := fmt.Sprintf(`apiVersion: apps/v1
 kind: Deployment
@@ -299,14 +301,14 @@ spec:
 %s
         command: ["sh", "-c", %q]
 `,
-		lsmTestWorkload, lsmTestNS, lsmTestWorkload, lsmTestWorkload, lsmTestWorkload, modeLabel,
+		workloadName, lsmTestNS, workloadName, workloadName, workloadName, modeLabel,
 		lsmTestContainer, lsmTestImage, securityContextYAML, cmdScript,
 	)
 	if err := kubectlApplyYAML(deployYAML); err != nil {
-		t.Fatalf("apply Deployment %s/%s (%s): %v", lsmTestNS, lsmTestWorkload, modeLabel, err)
+		t.Fatalf("apply Deployment %s/%s (%s): %v", lsmTestNS, workloadName, modeLabel, err)
 	}
-	if _, err := kubectlRun("", "-n", lsmTestNS, "rollout", "status", "deploy/"+lsmTestWorkload, "--timeout=2m"); err != nil {
-		t.Fatalf("rollout Deployment %s/%s (%s): %v", lsmTestNS, lsmTestWorkload, modeLabel, err)
+	if _, err := kubectlRun("", "-n", lsmTestNS, "rollout", "status", "deploy/"+workloadName, "--timeout=2m"); err != nil {
+		t.Fatalf("rollout Deployment %s/%s (%s): %v", lsmTestNS, workloadName, modeLabel, err)
 	}
 }
 
@@ -368,8 +370,8 @@ metadata:
 spec:
   nodeName: %s
 `,
-		lsmSelinuxComplain, lsmTestInstanceID, lsmTestSBOBName,
-		lsmSelinuxEnforce, lsmTestInstanceID, lsmTestSBOBName,
+		lsmSelinuxComplain, lsmSelinuxInstanceID, lsmTestSBOBName,
+		lsmSelinuxEnforce, lsmSelinuxInstanceID, lsmTestSBOBName,
 		lsmSelinuxComplain, nodeName, nodeName, lsmSelinuxComplain, nodeName,
 		lsmSelinuxEnforce, nodeName, nodeName, lsmSelinuxEnforce, nodeName,
 	)
@@ -446,20 +448,23 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 	t.Logf("Running LSM E2E plumbing test on node=%s clickhousePod=%s", nodeName, chPod)
 
 	t.Cleanup(func() {
-		_, _ = kubectlRun("", "-n", lsmTestNS, "delete", "deploy", lsmTestWorkload, "--ignore-not-found")
+		_, _ = kubectlRun("", "-n", lsmTestNS, "delete", "deploy", lsmTestWorkload, lsmSelinuxWorkload, "--ignore-not-found")
 	})
+
+	// Prepare host audit log, kernel AppArmor profiles, and SPO CRs at parent scope
+	// so t.Cleanup persists across part1, part2, part3, and part4.
+	ensureEmptyAuditLog(t)
+	loadKernelAppArmorProfile(t, lsmComplainProfile, apparmorComplainProfileText)
+	loadKernelAppArmorProfile(t, lsmEnforceProfile, apparmorEnforceProfileText)
+	applyAppArmorSPOResources(t, nodeName)
 
 	// Part 1: Real Kernel AppArmor Complain -> Audit Log -> dx-daemon -> ClickHouse.
 	// Also ensures /var/log/audit/audit.log exists and is empty while kernel AppArmor
 	// events land in /var/log/syslog or /var/log/kern.log (regression test for SingleActiveSource).
 	t.Run("part1_apparmor_complain", func(t *testing.T) {
-		ensureEmptyAuditLog(t)
-		loadKernelAppArmorProfile(t, lsmComplainProfile, apparmorComplainProfileText)
-		loadKernelAppArmorProfile(t, lsmEnforceProfile, apparmorEnforceProfileText)
-		applyAppArmorSPOResources(t, nodeName)
-
 		deployLSMWorkload(
 			t,
+			lsmTestWorkload,
 			"complain",
 			"          appArmorProfile:\n            type: Localhost\n            localhostProfile: "+lsmComplainProfile,
 			"touch "+lsmAuditProbePath+" && while true; do cat "+lsmAuditProbePath+" >/dev/null 2>&1 || true; sleep 2; done",
@@ -513,8 +518,14 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 
 	// Part 2: Real Kernel AppArmor Enforce -> Kernel EACCES Block -> DENIED Telemetry.
 	t.Run("part2_apparmor_enforce", func(t *testing.T) {
+		patchJSON := fmt.Sprintf(`{"spec":{"activeProfile":%q,"activeMode":"Enforce"}}`, lsmEnforceProfile)
+		if _, err := kubectlRun("", "patch", "apparmorattachment.sbob.k8sstormcenter.io", lsmTestWorkload, "-n", lsmTestNS, "--type=merge", "-p", patchJSON); err != nil {
+			t.Fatalf("patch AppArmorAttachment %s to Enforce: %v", lsmTestWorkload, err)
+		}
+
 		deployLSMWorkload(
 			t,
+			lsmTestWorkload,
 			"enforce",
 			"          appArmorProfile:\n            type: Localhost\n            localhostProfile: "+lsmEnforceProfile,
 			"echo secret > "+lsmBlockedSecret+" 2>/dev/null || true; sleep 3600",
@@ -584,6 +595,7 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 
 		deployLSMWorkload(
 			t,
+			lsmSelinuxWorkload,
 			"selinux",
 			"          seLinuxOptions:\n            type: "+lsmSelinuxTypeC,
 			"sleep 3600",
@@ -594,8 +606,8 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 		// the 30s profile collector.
 		pollUntil(t, "dx_apparmor_profiles selinux workload row", 3*time.Minute, 5*time.Second, func() (bool, string, error) {
 			q := fmt.Sprintf(
-				`SELECT count() FROM forensic_db.dx_apparmor_profiles FINAL WHERE workload_name = %s AND (complain_profile = %s OR enforce_profile = %s OR active_profile IN (%s, %s))`,
-				sqlQuote(lsmTestWorkload), sqlQuote(lsmSelinuxComplain), sqlQuote(lsmSelinuxEnforce), sqlQuote(lsmSelinuxComplain), sqlQuote(lsmSelinuxEnforce),
+				`SELECT count() FROM forensic_db.dx_apparmor_profiles FINAL WHERE workload_name = %s AND complain_profile = %s AND enforce_profile = %s`,
+				sqlQuote(lsmSelinuxWorkload), sqlQuote(lsmSelinuxTypeC), sqlQuote(lsmSelinuxTypeE),
 			)
 			out, err := chExec(chPod, q)
 			if err != nil {
@@ -621,7 +633,7 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 		pollUntil(t, "dx_apparmor_events selinux ALLOWED and DENIED", 3*time.Minute, 5*time.Second, func() (bool, string, error) {
 			q := fmt.Sprintf(
 				`SELECT countIf(action = 'ALLOWED'), countIf(action = 'DENIED') FROM forensic_db.dx_apparmor_events WHERE operation LIKE 'selinux:%%' AND workload_name = %s`,
-				sqlQuote(lsmTestWorkload),
+				sqlQuote(lsmSelinuxWorkload),
 			)
 			out, err := chExec(chPod, q)
 			if err != nil {
@@ -661,6 +673,9 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 		if err != nil {
 			t.Fatalf("compile dx/apparmor PxL: %v", err)
 		}
+		// compileViewPxL defaults start_time to -5m; widen to -1h so earlier subtests never age out.
+		compiled = strings.ReplaceAll(compiled, "'-5m'", "'-1h'")
+		compiled = strings.ReplaceAll(compiled, `"-5m"`, `"-1h"`)
 
 		addr := startPEMPortForward(t)
 		tokOut, err := kubectlRun("", "-n", "pl", "create", "token", "pl-adaptive-export-service-account", "--audience=px-soc")
@@ -695,17 +710,19 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 			if rowCounts[tbl] <= 0 {
 				t.Fatalf("expected %s to return >0 rows, got counts=%v", tbl, rowCounts)
 			}
-			foundWorkload := false
-			for _, v := range samples[tbl] {
-				if strings.Contains(v, lsmTestWorkload) {
-					foundWorkload = true
-					break
+			for _, want := range []string{lsmTestWorkload, lsmSelinuxWorkload} {
+				foundWorkload := false
+				for _, v := range samples[tbl] {
+					if strings.Contains(v, want) {
+						foundWorkload = true
+						break
+					}
+				}
+				if !foundWorkload {
+					t.Fatalf("expected %s sample data to contain %q (rows=%d)", tbl, want, rowCounts[tbl])
 				}
 			}
-			if !foundWorkload {
-				t.Fatalf("expected %s sample data to contain %q (rows=%d)", tbl, lsmTestWorkload, rowCounts[tbl])
-			}
-			t.Logf("PASS dx/apparmor %s: rows=%d contains %s", tbl, rowCounts[tbl], lsmTestWorkload)
+			t.Logf("PASS dx/apparmor %s: rows=%d contains %s and %s", tbl, rowCounts[tbl], lsmTestWorkload, lsmSelinuxWorkload)
 		}
 	})
 }
