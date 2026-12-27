@@ -33,7 +33,7 @@ concurrency:
 
 env:
   K3S_VERSION: "v1.33.3+k3s1"
-  PRIOR_LTS_TAG: "lts-2026.12.27-heroic"
+  PRIOR_LTS_TAG: "lts-2026.12.27-intelligence"
   PIXIE_OPERATOR_VERSION: "0.2.3-intelligence-rc.1"
   PX_CLOUD_ADDR: "soc.k8sstormcenter.com:443"
   PXL_VIEWS_REPO: "https://github.com/k8sstormcenter/pixie.git"
@@ -96,7 +96,7 @@ jobs:
         working-directory: tests/e2e
         run: |
           go vet ./...
-          go test -v -run 'TestWipeState|TestRuleAlertBinding' .
+          go test -v -run 'TestWipeState|TestRuleAlertBinding|TestGoldenNormalize' .
 
       - name: Setup Node for Playwright UI E2E typecheck
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -554,6 +554,7 @@ jobs:
         env:
           PX_API_KEY: ${{ secrets.PIXIE_API_KEY }}
           PX_CLOUD_ADDR: ${{ env.PX_CLOUD_ADDR }}
+          PX_CLUSTER_NAME: "soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
           PXL_DX_VIEWS_DIR: /tmp/pixie-views/src/pxl_scripts/dx
           E2E_PERF_REPORT_JSON: /tmp/dx-view-perf-benchmark.json
         working-directory: tests/e2e
@@ -567,13 +568,14 @@ jobs:
           path: /tmp/dx-view-perf-benchmark.json
           if-no-files-found: ignore
 
-      - name: Check Playwright UI E2E dual-role secret availability
+      - name: Check Playwright UI E2E secret availability
         id: ui_e2e_gate
         if: ${{ inputs.pixie_mode != 'standalone-pem' }}
         env:
+          PX_ADMIN_API_KEY: ${{ secrets.PIXIE_API_KEY }}
           PX_DEBUG_API_KEY: ${{ secrets.PX_DEBUG_API_KEY }}
         run: |
-          if [ -n "${PX_DEBUG_API_KEY:-}" ]; then
+          if [ -n "${PX_ADMIN_API_KEY:-}" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"

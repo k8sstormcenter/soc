@@ -16,14 +16,32 @@ const VIEW_MATRIX = [
   'px/pods',
   'px/http_data',
   'px/dns_data',
-  // Governance & Forensics dx/* views
-  'dx/sbob_topology',
-  'dx/shadow_sbob',
+  // All 25 Governance & Forensics dx/* views
+  'dx/apparmor',
+  'dx/dns_resolve',
+  'dx/external_contacts',
   'dx/fragment_detail',
-  'dx/shadow_profiles',
-  'dx/shadow_trace',
-  'dx/process_forest',
+  'dx/fullchain',
+  'dx/incident_topology',
+  'dx/kpi_case',
+  'dx/kpi_proof',
+  'dx/kube_api',
+  'dx/otlp_gateway',
   'dx/p2_privacy',
+  'dx/process_forest',
+  'dx/profile_compare',
+  'dx/profile_coverage',
+  'dx/proof_coverage',
+  'dx/rogue_state',
+  'dx/rule_detail',
+  'dx/sbob_topology',
+  'dx/shadow_fragments',
+  'dx/shadow_profiles',
+  'dx/shadow_sbob',
+  'dx/shadow_trace',
+  'dx/signatures',
+  'dx/tls_handshakes',
+  'dx/websocket_data',
 ] as const;
 
 const LATENCY_BUDGET_MS = Number.parseInt(process.env.PX_VIEW_LATENCY_BUDGET_MS || '30000', 10);
@@ -34,7 +52,15 @@ test.describe('Spec 02 — Complete View & Table Matrix (Admin & Every-Day-Debug
     const cluster = getClusterName();
 
     for (const scriptId of VIEW_MATRIX) {
-      const result = await openLiveViewAndAssertHealthy(adminPage, cluster, scriptId);
+      const extraParams =
+        scriptId === 'dx/otlp_gateway'
+          ? { gateway: 'golden-probe/golden-otlp-gateway' }
+          : undefined;
+      const result = await openLiveViewAndAssertHealthy(adminPage, cluster, scriptId, extraParams);
+      expect(
+        result.domText.trim().length,
+        `View ${scriptId} (admin) should render non-empty DOM`,
+      ).toBeGreaterThan(0);
       expect(
         result.durationMs,
         `View ${scriptId} (admin) exceeded latency budget ${LATENCY_BUDGET_MS}ms (took ${result.durationMs}ms)`,
@@ -47,7 +73,15 @@ test.describe('Spec 02 — Complete View & Table Matrix (Admin & Every-Day-Debug
     const cluster = getClusterName();
 
     for (const scriptId of VIEW_MATRIX) {
-      const result = await openLiveViewAndAssertHealthy(debugPage, cluster, scriptId);
+      const extraParams =
+        scriptId === 'dx/otlp_gateway'
+          ? { gateway: 'golden-probe/golden-otlp-gateway' }
+          : undefined;
+      const result = await openLiveViewAndAssertHealthy(debugPage, cluster, scriptId, extraParams);
+      expect(
+        result.domText.trim().length,
+        `View ${scriptId} (every_day_debug) should render non-empty DOM`,
+      ).toBeGreaterThan(0);
       expect(
         result.durationMs,
         `View ${scriptId} (every_day_debug) exceeded latency budget ${LATENCY_BUDGET_MS}ms (took ${result.durationMs}ms)`,
