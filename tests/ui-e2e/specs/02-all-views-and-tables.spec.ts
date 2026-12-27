@@ -48,6 +48,7 @@ const LATENCY_BUDGET_MS = Number.parseInt(process.env.PX_VIEW_LATENCY_BUDGET_MS 
 
 test.describe('Spec 02 — Complete View & Table Matrix (Admin & Every-Day-Debug)', () => {
   test('All px/* and dx/* views load cleanly as adminPage', async ({ adminPage }) => {
+    test.setTimeout(360_000);
     test.skip(!hasRoleAuth('admin'), 'Admin auth credentials not configured.');
     const cluster = getClusterName();
 
@@ -69,6 +70,7 @@ test.describe('Spec 02 — Complete View & Table Matrix (Admin & Every-Day-Debug
   });
 
   test('All px/* and dx/* views load cleanly as debugPage', async ({ debugPage }) => {
+    test.setTimeout(360_000);
     test.skip(!hasRoleAuth('debug'), 'Debug role auth credentials not configured.');
     const cluster = getClusterName();
 

@@ -31,6 +31,28 @@ const (
 	goldenSPOCRDBase      = "https://raw.githubusercontent.com/kubernetes-sigs/security-profiles-operator/v1.1.3/deploy/base-crds/crds"
 )
 
+const goldenAppArmorComplainProfileText = `#include <tunables/global>
+
+profile golden-app-aa-c flags=(attach_disconnected, complain) {
+  #include <abstractions/base>
+
+  capability,
+  network,
+  signal,
+  ptrace,
+
+  /bin/** rix,
+  /usr/bin/** rix,
+  /lib/** mr,
+  /usr/lib/** mr,
+  /proc/** r,
+  /sys/** r,
+  /dev/** rw,
+  /etc/** r,
+  /tmp/** rw,
+}
+`
+
 type tier1GoldenSpec struct {
 	Version     int                            `json:"version"`
 	Description string                         `json:"description"`
@@ -43,6 +65,7 @@ type tier1GoldenTableDef struct {
 	MinRows             int               `json:"min_rows"`
 	ExpectedInvariants  map[string]string `json:"expected_invariants,omitempty"`
 	ExpectedActionsAny  []string          `json:"expected_actions_any_of,omitempty"`
+	Final               bool              `json:"final,omitempty"`
 	OptionalIfAbsent    bool              `json:"optional_if_absent,omitempty"`
 	NormalizedSampleRow map[string]any    `json:"normalized_sample_row,omitempty"`
 }
@@ -83,8 +106,30 @@ func ensureGoldenSPOCRDs(t *testing.T) bool {
 	return true
 }
 
-func deployGoldenProbeWorkload(t *testing.T, nodeName string, hasSPO bool) {
+func deployGoldenProbeWorkload(t *testing.T, nodeName, chPod string, hasSPO, deleteOnCleanup bool) {
 	t.Helper()
+
+	appArmorSecurityContext := ""
+	if hasSPO {
+		// Load the complain-mode kernel AppArmor profile before creating the Deployment
+		// so kubelet can attach it to the golden-app container at pod start.
+		if deleteOnCleanup {
+			loadKernelAppArmorProfile(t, goldenAppArmorProfile, goldenAppArmorComplainProfileText)
+		} else {
+			profilePath := filepath.Join("/etc/apparmor.d", goldenAppArmorProfile)
+			if _, err := runHostCmd("sudo", "sh", "-c", fmt.Sprintf("cat > %s <<'EOF'\n%sEOF", profilePath, goldenAppArmorComplainProfileText)); err != nil {
+				t.Fatalf("write AppArmor profile %s: %v", profilePath, err)
+			}
+			if _, err := runHostCmd("sudo", "apparmor_parser", "-r", profilePath); err != nil {
+				t.Fatalf("load AppArmor profile %s via apparmor_parser -r: %v", profilePath, err)
+			}
+		}
+		appArmorSecurityContext = fmt.Sprintf(`          securityContext:
+            appArmorProfile:
+              type: Localhost
+              localhostProfile: %s
+`, goldenAppArmorProfile)
+	}
 
 	manifest := fmt.Sprintf(`apiVersion: v1
 kind: Namespace
@@ -216,7 +261,7 @@ spec:
         - name: %s
           image: %s
           imagePullPolicy: IfNotPresent
-          command:
+%s          command:
             - sh
             - -c
             - |
@@ -232,7 +277,7 @@ spec:
 		goldenGatewayName, goldenNamespace, goldenGatewayName,
 		goldenGatewayName, goldenNamespace, goldenGatewayName, goldenGatewayName, goldenGatewayName, goldenImage,
 		goldenSBOBName, goldenNamespace, goldenAppContainer, goldenAppName, goldenNamespace,
-		goldenAppName, goldenNamespace, goldenAppName, goldenAppName, goldenAppName, goldenSBOBName, goldenAppContainer, goldenImage,
+		goldenAppName, goldenNamespace, goldenAppName, goldenAppName, goldenAppName, goldenSBOBName, goldenAppContainer, goldenImage, appArmorSecurityContext,
 		goldenGatewayName, goldenNamespace, goldenGatewayName, goldenNamespace,
 	)
 
@@ -286,13 +331,30 @@ spec:
 			t.Fatalf("patch golden SecurityProfileNodeStatus status: %v", err)
 		}
 
-		// Ensure /var/log/audit/audit.log exists and append deterministic ALLOWED + DENIED events.
-		_, _ = runHostCmd("sudo", "mkdir", "-p", filepath.Dir(lsmAuditLogPath))
-		_, _ = runHostCmd("sudo", "touch", lsmAuditLogPath)
+		// Ensure /var/log/audit/audit.log exists without truncating existing audit history.
+		if _, err := runHostCmd("sudo", "mkdir", "-p", filepath.Dir(lsmAuditLogPath)); err != nil {
+			t.Fatalf("mkdir %s: %v", filepath.Dir(lsmAuditLogPath), err)
+		}
+		if _, err := runHostCmd("sudo", "touch", lsmAuditLogPath); err != nil {
+			t.Fatalf("touch %s: %v", lsmAuditLogPath, err)
+		}
+
+		// Wait for dx-daemon's collector to index golden-app-aa-c with active_mode='Complain'
+		// BEFORE appending synthetic AVC audit lines so auditPoll resolves namespace='golden-probe'.
+		pollUntil(t, "forensic_db.dx_apparmor_profiles FINAL active_mode=Complain", 3*time.Minute, 5*time.Second, func() (bool, string, error) {
+			q := fmt.Sprintf("SELECT count() FROM forensic_db.dx_apparmor_profiles FINAL WHERE namespace = %s AND workload_name = %s AND active_mode = 'Complain'", sqlQuote(goldenNamespace), sqlQuote(goldenAppName))
+			out, qErr := chExec(chPod, q)
+			if qErr != nil {
+				return false, "", qErr
+			}
+			cnt, _ := strconv.Atoi(strings.TrimSpace(out))
+			return cnt >= 1, fmt.Sprintf("count=%d", cnt), nil
+		})
+
 		nowSec := time.Now().Unix()
 		appendAuditLogLines(t, []string{
-			fmt.Sprintf(`type=AVC msg=audit(%d.101:701): apparmor="ALLOWED" operation="open" class="file" profile="%s" name="/tmp/golden-allowed" pid=5101 comm="cat" requested_mask="r" denied_mask="r" fsuid=0 ouid=0`, nowSec, goldenAppArmorProfile),
-			fmt.Sprintf(`type=AVC msg=audit(%d.102:702): apparmor="DENIED" operation="open" class="file" profile="%s" name="/etc/shadow" pid=5102 comm="cat" requested_mask="r" denied_mask="r" fsuid=0 ouid=0`, nowSec, goldenAppArmorProfile),
+			fmt.Sprintf(`type=AVC msg=audit(%d.101:8801): apparmor="ALLOWED" operation="open" class="file" profile="%s" name="/tmp/golden-allowed" pid=5101 comm="cat" requested_mask="r" denied_mask="r" fsuid=0 ouid=0`, nowSec, goldenAppArmorProfile),
+			fmt.Sprintf(`type=AVC msg=audit(%d.102:8802): apparmor="DENIED" operation="open" class="file" profile="%s" name="/etc/shadow" pid=5102 comm="cat" requested_mask="r" denied_mask="r" fsuid=0 ouid=0`, nowSec, goldenAppArmorProfile),
 		})
 	}
 }
@@ -334,14 +396,17 @@ func TestDeterministicGoldenFixtureGate(t *testing.T) {
 	}
 	updateGolden := strings.TrimSpace(os.Getenv("UPDATE_GOLDEN")) == "1"
 
-	if strings.TrimSpace(os.Getenv("DELETE_GOLDEN_PROBE")) == "1" {
+	deleteGoldenProbe := strings.TrimSpace(os.Getenv("DELETE_GOLDEN_PROBE")) == "1"
+	if deleteGoldenProbe {
 		t.Cleanup(func() {
 			_, _ = kubectlRun("", "delete", "namespace", goldenNamespace, "--ignore-not-found")
+			_, _ = kubectlRun("", "delete", "securityprofilenodestatus.security-profiles-operator.x-k8s.io", "aap-"+goldenAppArmorProfile+"-"+nodeName, "--ignore-not-found")
+			_, _ = kubectlRun("", "delete", "apparmorprofile.security-profiles-operator.x-k8s.io", goldenAppArmorProfile, "--ignore-not-found")
 		})
 	}
 
 	hasSPO := ensureGoldenSPOCRDs(t)
-	deployGoldenProbeWorkload(t, nodeName, hasSPO)
+	deployGoldenProbeWorkload(t, nodeName, chPod, hasSPO, deleteGoldenProbe)
 
 	// Load Tier 1 Golden Fixture specification.
 	tier1Path := filepath.Join("testdata", "golden", "tier1_clickhouse_golden.json")
@@ -399,9 +464,13 @@ func TestDeterministicGoldenFixtureGate(t *testing.T) {
 				if strings.TrimSpace(where) == "" {
 					where = "1=1"
 				}
+				tableExpr := fmt.Sprintf("forensic_db.`%s`", tbl)
+				if def.Final {
+					tableExpr += " FINAL"
+				}
 				if def.MinRows > 0 {
-					pollUntil(t, fmt.Sprintf("forensic_db.%s >= %d rows", tbl, def.MinRows), 3*time.Minute, 5*time.Second, func() (bool, string, error) {
-						q := fmt.Sprintf("SELECT count() FROM forensic_db.`%s` WHERE %s", tbl, where)
+					pollUntil(t, fmt.Sprintf("%s >= %d rows", tableExpr, def.MinRows), 3*time.Minute, 5*time.Second, func() (bool, string, error) {
+						q := fmt.Sprintf("SELECT count() FROM %s WHERE %s", tableExpr, where)
 						out, qErr := chExec(chPod, q)
 						if qErr != nil {
 							return false, "", qErr
@@ -413,7 +482,7 @@ func TestDeterministicGoldenFixtureGate(t *testing.T) {
 
 				if len(def.ExpectedInvariants) > 0 || updateGolden {
 					selCols := strings.Join(def.RequiredColumns, ", ")
-					q := fmt.Sprintf("SELECT %s FROM forensic_db.`%s` WHERE %s LIMIT 1", selCols, tbl, where)
+					q := fmt.Sprintf("SELECT %s FROM %s WHERE %s LIMIT 1", selCols, tableExpr, where)
 					rowOut, err := chExec(chPod, q)
 					if err != nil {
 						t.Fatalf("sample row query for %s: %v", tbl, err)
@@ -424,7 +493,7 @@ func TestDeterministicGoldenFixtureGate(t *testing.T) {
 						norm := normalizeGoldenRow(def.RequiredColumns, parts, normCtx)
 						for k, want := range def.ExpectedInvariants {
 							if got, ok := norm[k]; !ok || fmt.Sprint(got) != want {
-								t.Errorf("forensic_db.%s invariant %s: got %v, want %q", tbl, k, got, want)
+								t.Errorf("%s invariant %s: got %v, want %q", tableExpr, k, got, want)
 							}
 						}
 						if updateGolden {
@@ -439,7 +508,7 @@ func TestDeterministicGoldenFixtureGate(t *testing.T) {
 					for i, a := range def.ExpectedActionsAny {
 						quoted[i] = sqlQuote(a)
 					}
-					q := fmt.Sprintf("SELECT count() FROM forensic_db.`%s` WHERE %s AND action IN (%s)", tbl, where, strings.Join(quoted, ","))
+					q := fmt.Sprintf("SELECT count() FROM %s WHERE %s AND action IN (%s)", tableExpr, where, strings.Join(quoted, ","))
 					out, err := chExec(chPod, q)
 					if err != nil {
 						t.Fatalf("check expected actions on %s: %v", tbl, err)

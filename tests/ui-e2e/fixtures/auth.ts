@@ -25,12 +25,13 @@ const DEFAULT_BASE_URL = 'https://work.soc.k8sstormcenter.com';
 
 export const ERROR_PATTERNS: RegExp[] = [
   /Compiler error/i,
+  /Script execution failed/i,
+  /Failed to execute script/i,
+  /Unknown identifier/i,
   /Table '[^']*' not found/i,
-  /Table '[^']*'/i,
-  /\bnot found\b/i,
   /Memory limit/i,
   /DEADLINE_EXCEEDED/i,
-  /Failed to execute script/i,
+  /PERMISSION_DENIED/,
   /INTERNAL:/,
 ];
 

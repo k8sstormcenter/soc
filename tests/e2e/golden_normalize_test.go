@@ -70,14 +70,19 @@ var (
 		"local_port":  true,
 	}
 
-	reISO8601    = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\b`)
-	reEpochLong  = regexp.MustCompile(`\b1[6-9]\d{8}(?:\d{3}|\d{6}|\d{9})?\b`)
-	reUUID       = regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`)
-	reHexHash    = regexp.MustCompile(`\b[0-9a-fA-F]{32,64}\b`)
-	reK8sIP      = regexp.MustCompile(`\b10\.(?:42|43)\.\d{1,3}\.\d{1,3}\b`)
-	reRSPod      = regexp.MustCompile(`\b((?:golden|soc|pl|honey|bob|dx|vizier|adaptive|clickhouse|chi)[a-z0-9-]*)-[a-z0-9]{6,10}-[bcdfghjklmnpqrstvwxz2456789]{5}\b`)
-	reDSPod      = regexp.MustCompile(`\b((?:golden|soc|pl|honey|bob-daemon|dx-daemon|vizier-pem|adaptive-export)[a-z0-9-]*)-[bcdfghjklmnpqrstvwxz2456789]{5}\b`)
-	reEphPortStr = regexp.MustCompile(`:([3-6]\d{4})\b`)
+	goldenDurationFields = map[string]bool{
+		"observation_seconds": true,
+	}
+
+	reISO8601     = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\b`)
+	reEpochLong   = regexp.MustCompile(`\b1[6-9]\d{8}(?:\d{3}|\d{6}|\d{9})?\b`)
+	reUUID        = regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`)
+	reHexHash     = regexp.MustCompile(`\b[0-9a-fA-F]{32,64}\b`)
+	reK8sIP       = regexp.MustCompile(`\b10\.(?:42|43)\.\d{1,3}\.\d{1,3}\b`)
+	reRSPod       = regexp.MustCompile(`\b((?:golden|soc|pl|honey|bob|dx|vizier|adaptive|clickhouse|chi)[a-z0-9-]*)-[a-z0-9]{6,10}-[bcdfghjklmnpqrstvwxz2456789]{5}\b`)
+	reDSPod       = regexp.MustCompile(`\b((?:golden|soc|pl|honey|bob-daemon|dx-daemon|vizier-pem|adaptive-export)[a-z0-9-]*)-[bcdfghjklmnpqrstvwxz2456789]{5}\b`)
+	reSBOBProfile = regexp.MustCompile(`\bsbob-([a-z0-9-]+)-([0-9a-f]{8})-([0-9a-f]{8})(-c|-e)?(\.process)?\b`)
+	reEphPortStr  = regexp.MustCompile(`:([3-6]\d{4})\b`)
 )
 
 func normalizeGoldenString(s string, ctx GoldenNormalizeContext) string {
@@ -108,6 +113,7 @@ func normalizeGoldenString(s string, ctx GoldenNormalizeContext) string {
 		return strings.Join(parts[:len(parts)-2], "-") + "-<POD>"
 	})
 	out = reDSPod.ReplaceAllString(out, "$1-<POD>")
+	out = reSBOBProfile.ReplaceAllString(out, "sbob-$1-<ID>-<SPEC>$4$5")
 	out = reEpochLong.ReplaceAllString(out, "<TS>")
 	out = reEphPortStr.ReplaceAllStringFunc(out, func(m string) string {
 		p, err := strconv.Atoi(strings.TrimPrefix(m, ":"))
@@ -174,6 +180,9 @@ func normalizeGoldenValue(key string, val any, ctx GoldenNormalizeContext) any {
 			if s, ok := val.(string); ok && s != "" {
 				return "<CLUSTER>"
 			}
+		}
+		if goldenDurationFields[k] {
+			return "<DURATION>"
 		}
 		if goldenPortFields[k] && isEphemeralPortNumber(val) {
 			return "<EPH_PORT>"
@@ -257,6 +266,11 @@ func TestGoldenNormalizeVolatileFields(t *testing.T) {
 		"daemon_pod":          "honey/dx-daemon-9k7m2",
 		"endpoint":            "10.42.0.15:54321",
 		"service_ip":          "10.43.100.22",
+		"observation_seconds": 142,
+		"profile_c":           "sbob-golden-app-1234abcd-5678ef01-c",
+		"profile_e":           "sbob-golden-app-deadbeef-cafebabe-e",
+		"profile_selinux":     "sbob-golden-app-1234abcd-5678ef01.process",
+		"profile_plain":       "sbob-golden-app-1234abcd-5678ef01",
 		"stable_label":        "golden-probe",
 	}
 
@@ -292,6 +306,11 @@ func TestGoldenNormalizeVolatileFields(t *testing.T) {
 		"daemon_pod":          "honey/dx-daemon-<POD>",
 		"endpoint":            "<K8S_IP>:<EPH_PORT>",
 		"service_ip":          "<K8S_IP>",
+		"observation_seconds": "<DURATION>",
+		"profile_c":           "sbob-golden-app-<ID>-<SPEC>-c",
+		"profile_e":           "sbob-golden-app-<ID>-<SPEC>-e",
+		"profile_selinux":     "sbob-golden-app-<ID>-<SPEC>.process",
+		"profile_plain":       "sbob-golden-app-<ID>-<SPEC>",
 		"stable_label":        "golden-probe",
 	}
 

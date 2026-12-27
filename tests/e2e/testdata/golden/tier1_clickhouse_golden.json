@@ -21,6 +21,7 @@
       ],
       "where": "namespace = 'golden-probe' AND workload_name = 'golden-app'",
       "min_rows": 1,
+      "final": true,
       "expected_invariants": {
         "namespace": "golden-probe",
         "workload_name": "golden-app",
@@ -90,6 +91,7 @@
       ],
       "where": "1=1",
       "min_rows": 0,
+      "final": true,
       "optional_if_absent": true
     }
   }
