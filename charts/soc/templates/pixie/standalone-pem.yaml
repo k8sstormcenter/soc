@@ -79,6 +79,9 @@ spec:
         {{- end }}
         - {name: PX_STIRLING_ENABLE_JAVA_TLS_TRACING, value: {{ ternary "true" "false" .Values.pixie.standalonePem.enableJavaTLSTracing | quote }}}
         - {name: PX_STIRLING_WEBSOCKET_RECONSTRUCT_MESSAGES, value: {{ ternary "true" "false" .Values.pixie.standalonePem.enableWebSocketReconstruction | quote }}}
+        - {name: PL_MDS_MAX_DEAD_PIDS, value: {{ int64 .Values.pixie.standalonePem.maxDeadPIDs | quote }}}
+        - {name: PL_MDS_DEAD_PID_RETENTION_TIME_S, value: {{ int64 .Values.pixie.standalonePem.deadPIDRetentionTimeS | quote }}}
+        - {name: PX_TOTAL_CONN_TRACKER_MEM_USAGE, value: {{ int64 .Values.pixie.standalonePem.connTrackerMemUsageBytes | quote }}}
         {{- if .Values.clickhouse.enabled }}
         - {name: PL_CLICKHOUSE_DSN, value: "clickhouse://forensic_analyst@clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:9440/forensic_db"}
         - {name: PL_CLICKHOUSE_TLS_CA_CERT, value: "/clickhouse-certs/ca.crt"}
