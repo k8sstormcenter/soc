@@ -27,8 +27,8 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/pem-direct
-      tag: 0.1.0-heroic-rc.1
-      digest: sha256:175465c5fdb125c753ae59c9988378a84d8bd8c68a68ed703e06b8c4f45c8af3
+      tag: 0.1.0-intelligence-rc.1
+      digest: sha256:4ab4d42690768e69d8e32ed7aa57b6fdd09eef35d257ec16ce776e3aac6861f6
     pullSecret: ""
     tableStoreLimitMB: 384
     # Leave empty to let the PEM select the highest kernel-supported BPF loop tier automatically.

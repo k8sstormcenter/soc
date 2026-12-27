@@ -23,7 +23,7 @@ rules:
   resources: ["ciliumnodes"]
   verbs: ["get", "list"]
 - apiGroups: ["security-profiles-operator.x-k8s.io"]
-  resources: ["apparmorprofiles", "securityprofilenodestatuses"]
+  resources: ["apparmorprofiles", "selinuxprofiles", "rawselinuxprofiles", "securityprofilenodestatuses"]
   verbs: ["get", "list"]
 - apiGroups: ["sbob.k8sstormcenter.io"]
   resources: ["apparmorattachments"]
