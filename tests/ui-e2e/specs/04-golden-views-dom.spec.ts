@@ -16,7 +16,9 @@ test.describe('Spec 04 — Tier 3 Live Browser Golden Fixture DOM Verification',
     test.skip(!hasRoleAuth('admin'), 'Admin auth credentials not configured.');
     const cluster = getClusterName();
 
-    const result = await openLiveViewAndAssertHealthy(adminPage, cluster, 'dx/apparmor');
+    const result = await openLiveViewAndAssertHealthy(adminPage, cluster, 'dx/apparmor', {
+      namespace: 'golden-probe',
+    });
     expect(result.durationMs, 'dx/apparmor exceeded latency budget').toBeLessThanOrEqual(
       LATENCY_BUDGET_MS,
     );
@@ -52,7 +54,7 @@ test.describe('Spec 04 — Tier 3 Live Browser Golden Fixture DOM Verification',
       adminPage,
       cluster,
       'dx/process_forest',
-      { start_time: '-1h' },
+      { start_time: '-1h', namespace: 'golden-probe' },
     );
     const processForestCombined = `${processForest.domText}\n${processForest.grpcWebResponses.join('\n')}`;
     expect(

@@ -29,6 +29,7 @@ export const ERROR_PATTERNS: RegExp[] = [
   /Failed to execute script/i,
   /Unknown identifier/i,
   /Table '[^']*' not found/i,
+  /Cluster '[^']*' is disconnected/i,
   /Memory limit/i,
   /DEADLINE_EXCEEDED/i,
   /PERMISSION_DENIED/,

@@ -167,7 +167,11 @@ jobs:
           TANZEEE_PULL_TOKEN: ${{ secrets.TANZEEE_PULL_TOKEN }}
           PIXIE_DEPLOY_KEY: ${{ secrets.PIXIE_DEPLOY_KEY }}
           PIXIE_API_KEY: ${{ secrets.PIXIE_API_KEY }}
-        run: python3 tests/e2e/seed_secrets.py
+        run: |
+          SOC_CI_CLUSTER_NAME="soc-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
+          echo "SOC_CI_CLUSTER_NAME=${SOC_CI_CLUSTER_NAME}" >> "$GITHUB_ENV"
+          echo "Using unique Pixie cluster name: ${SOC_CI_CLUSTER_NAME}"
+          python3 tests/e2e/seed_secrets.py
 
       - name: Resolve prior LTS release (N-1)
         run: |
@@ -210,7 +214,7 @@ jobs:
         if: ${{ inputs.pixie_mode != 'standalone-pem' }}
         run: |
           CHART_URL="https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v${PRIOR_PIXIE_OPERATOR_VERSION}/pixie-operator-chart-${PRIOR_PIXIE_OPERATOR_VERSION}.tgz"
-          CLUSTER_NAME="soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
+          CLUSTER_NAME="${SOC_CI_CLUSTER_NAME}"
           helm upgrade --install pixie "$CHART_URL" \
             -n pl \
             -f /tmp/prior-pixie-values.yaml \
@@ -364,7 +368,7 @@ jobs:
           MODE="${{ inputs.pixie_mode || 'external' }}"
           if [ "$MODE" != "standalone-pem" ]; then
             CHART_URL="https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v${PIXIE_OPERATOR_VERSION}/pixie-operator-chart-${PIXIE_OPERATOR_VERSION}.tgz"
-            CLUSTER_NAME="soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
+            CLUSTER_NAME="${SOC_CI_CLUSTER_NAME}"
             helm upgrade --install pixie "$CHART_URL" \
               -n pl \
               -f charts/pixie/values.yaml \
@@ -554,7 +558,7 @@ jobs:
         env:
           PX_API_KEY: ${{ secrets.PIXIE_API_KEY }}
           PX_CLOUD_ADDR: ${{ env.PX_CLOUD_ADDR }}
-          PX_CLUSTER_NAME: "soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
+          PX_CLUSTER_NAME: ${{ env.SOC_CI_CLUSTER_NAME }}
           PXL_DX_VIEWS_DIR: /tmp/pixie-views/src/pxl_scripts/dx
           E2E_PERF_REPORT_JSON: /tmp/dx-view-perf-benchmark.json
         working-directory: tests/e2e
@@ -591,7 +595,7 @@ jobs:
         if: ${{ inputs.pixie_mode != 'standalone-pem' && steps.ui_e2e_gate.outputs.enabled == 'true' }}
         env:
           PX_UI_BASE_URL: ${{ vars.PX_UI_BASE_URL || 'https://work.soc.k8sstormcenter.com' }}
-          PX_CLUSTER_NAME: "soc-ci-pr-${{ github.event.pull_request.number || 'dispatch' }}"
+          PX_CLUSTER_NAME: ${{ env.SOC_CI_CLUSTER_NAME }}
           PX_ADMIN_API_KEY: ${{ secrets.PIXIE_API_KEY }}
           PX_DEBUG_API_KEY: ${{ secrets.PX_DEBUG_API_KEY }}
         working-directory: tests/ui-e2e
