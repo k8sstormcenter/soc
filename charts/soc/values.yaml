@@ -27,8 +27,8 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/pem-direct
-      tag: 0.1.0-intelligence-rc.1
-      digest: sha256:4ab4d42690768e69d8e32ed7aa57b6fdd09eef35d257ec16ce776e3aac6861f6
+      tag: 0.1.0-intelligence-rc.2
+      digest: sha256:e8e36119b847bac85df6e6af19d068bc1f7919d4de8fda54d4e53c419a9ee0d3
     pullSecret: ""
     tableStoreLimitMB: 384
     # Leave empty to let the PEM select the highest kernel-supported BPF loop tier automatically.
@@ -71,8 +71,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-intelligence-rc2
-      digest: sha256:b5208f4b847ccfa8e8f3101b0660d80f1900aec0e1540a54c7be2a4312f21fb3
+      tag: 0.6.0-intelligence-rc3
+      digest: sha256:a655ed14ea98da7d3cfe98c9cc62e2795f92a7e17f53120bd128bf9010d02a40
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""

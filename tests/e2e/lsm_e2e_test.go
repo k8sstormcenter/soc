@@ -237,20 +237,21 @@ kind: AppArmorAttachment
 metadata:
   name: %s
   namespace: %s
+  annotations:
+    sbob/last-mode-change-by: "secops@example.com"
 spec:
-  workloadKind: Deployment
-  workloadName: %s
-  containerName: %s
-  complainProfile: %s
-  enforceProfile: %s
-  activeProfile: %s
-  activeMode: Complain
+  workloadRef:
+    kind: Deployment
+    name: %s
+  container: %s
+  mode: Complain
+  localhostProfile: %s
 `,
 		lsmComplainProfile, lsmTestInstanceID, lsmTestSBOBName,
 		lsmEnforceProfile, lsmTestInstanceID, lsmTestSBOBName,
 		lsmComplainProfile, nodeName, nodeName, lsmComplainProfile, nodeName,
 		lsmEnforceProfile, nodeName, nodeName, lsmEnforceProfile, nodeName,
-		lsmTestWorkload, lsmTestNS, lsmTestWorkload, lsmTestContainer, lsmComplainProfile, lsmEnforceProfile, lsmComplainProfile,
+		lsmTestWorkload, lsmTestNS, lsmTestWorkload, lsmTestContainer, lsmComplainProfile,
 	)
 	if err := kubectlApplyYAML(profilesYAML); err != nil {
 		t.Fatalf("apply SPO AppArmorProfile/NodeStatus/Attachment manifests: %v", err)
@@ -518,7 +519,7 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 
 	// Part 2: Real Kernel AppArmor Enforce -> Kernel EACCES Block -> DENIED Telemetry.
 	t.Run("part2_apparmor_enforce", func(t *testing.T) {
-		patchJSON := fmt.Sprintf(`{"spec":{"activeProfile":%q,"activeMode":"Enforce"}}`, lsmEnforceProfile)
+		patchJSON := fmt.Sprintf(`{"spec":{"mode":"Enforce","localhostProfile":%q}}`, lsmEnforceProfile)
 		if _, err := kubectlRun("", "patch", "apparmorattachment.sbob.k8sstormcenter.io", lsmTestWorkload, "-n", lsmTestNS, "--type=merge", "-p", patchJSON); err != nil {
 			t.Fatalf("patch AppArmorAttachment %s to Enforce: %v", lsmTestWorkload, err)
 		}
