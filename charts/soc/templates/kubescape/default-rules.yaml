@@ -824,8 +824,8 @@ spec:
           string(event.flagsRaw) : '0') + ' in ' + event.comm + '.'
         ruleExpression:
           - eventType: iouring
-            expression: 'true'
-        uniqueId: string(event.opcode) + '_' + event.comm
+            expression: "!(string(event.opcode) in ['0', '6', '7', '11', '12', '14', '15', '29'])"
+        uniqueId: "string(event.opcode) + '_' + (event.exepath != '' ? event.exepath : event.comm)"
       id: R1030
       isTriggerAlert: true
       mitreTactic: TA0005

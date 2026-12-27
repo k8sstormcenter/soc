@@ -881,6 +881,7 @@ GROUP BY hostname`
 		t.Run("process_forest_v2", func(t *testing.T) {
 			const pxl = `import px
 df = px.DataFrame(table='process_forest_v2', start_time='-5m')
+df = df[df.pid > 0]
 df.time_ns = px.time_to_int64(df.time_)
 px.display(df[['time_ns', 'pid', 'pid_start']].head(50), 'process_forest_check')`
 			tables, cols, dur, err := execPxL(vz, pxl, 45*time.Second)
