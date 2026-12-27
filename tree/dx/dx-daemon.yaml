@@ -84,7 +84,7 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-heroic-rc4@sha256:b420bbfea33d363b3ec2240639ee26f2362b40f4f07e42e4c86829b6b898714a
+        image: docker.io/tanzeee/dx-daemon:0.6.0-intelligence-rc1@sha256:e32d47655ba7d3fb2f4393809c1314b3444daa087b98fda828ab0832c793743b
         imagePullPolicy: IfNotPresent
         ports:
         - {name: findings, containerPort: 9099, hostPort: 9099}
