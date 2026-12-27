@@ -29,7 +29,9 @@ test.describe('Spec 04 — Tier 3 Live Browser Golden Fixture DOM Verification',
     await expect(body).toContainText('Complain', { timeout: 30_000 });
 
     await adminPage.getByText('golden-app').first().click();
-    await expect(body).toContainText('golden-app-aa-c', { timeout: 30_000 });
+    await expect(body).toContainText('golden-app-sbob', { timeout: 30_000 });
+    await expect(body).toContainText('/tmp/golden-allowed', { timeout: 30_000 });
+    await expect(body).toContainText('/etc/shadow', { timeout: 30_000 });
 
     const drilldownText = await body.innerText();
     const foundErrors: string[] = [];
@@ -56,12 +58,20 @@ test.describe('Spec 04 — Tier 3 Live Browser Golden Fixture DOM Verification',
       'dx/process_forest',
       { start_time: '-1h', namespace: 'golden-probe' },
     );
-    const processForestCombined = `${processForest.domText}\n${processForest.grpcWebResponses.join('\n')}`;
-    expect(
-      processForestCombined.includes('golden-probe') ||
-        processForestCombined.includes('golden-app'),
-      'Expected dx/process_forest DOM or gRPC-Web payload to contain golden-probe or golden-app',
-    ).toBeTruthy();
+    const processForestGrpc = processForest.grpcWebResponses.join('\n');
+    await expect
+      .poll(
+        async () => {
+          const text = `${await adminPage.locator('body').innerText()}\n${processForestGrpc}`;
+          return text.includes('golden-probe') || text.includes('golden-app');
+        },
+        {
+          timeout: 20_000,
+          message:
+            'Expected dx/process_forest DOM or gRPC-Web payload to contain golden-probe or golden-app',
+        },
+      )
+      .toBeTruthy();
     const pfElements = await adminPage.locator('[role="row"], tbody tr, svg, canvas').count();
     expect(pfElements, 'dx/process_forest should render visible rows or graph elements').toBeGreaterThan(
       0,

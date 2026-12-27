@@ -368,19 +368,46 @@ export async function openLiveViewAndAssertHealthy(
       .waitForResponse((r) => r.url().includes('ExecuteScript'), { timeout: 15_000 })
       .catch(() => null);
 
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (attempt === 0 && msg.includes('ERR_NETWORK_CHANGED')) {
+          await page.waitForTimeout(1_000);
+          continue;
+        }
+        throw err;
+      }
+    }
 
     if (grpcWebStatuses.length === 0) {
       await execRespPromise;
     }
 
-    // Wait for loading spinners / progressbars to clear.
-    const spinner = page.locator(
-      '[role="progressbar"], .MuiCircularProgress-root, [data-testid="loading-spinner"]',
-    );
+    if (grpcWebStatuses.length === 0) {
+      const reloadExecPromise = page
+        .waitForResponse((r) => r.url().includes('ExecuteScript'), { timeout: 15_000 })
+        .catch(() => null);
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 });
+      if (grpcWebStatuses.length === 0) {
+        await reloadExecPromise;
+      }
+    }
+
+    // Wait until the React Live UI shell has rendered non-empty text (prevents blank SPA reads).
+    await expect
+      .poll(async () => (await page.locator('body').innerText()).trim().length, {
+        timeout: 30_000,
+      })
+      .toBeGreaterThan(20);
+
+    // Wait for loading spinners to clear.
+    const spinner = page.locator('.MuiCircularProgress-root, [data-testid="loading-spinner"]');
     await spinner
       .first()
-      .waitFor({ state: 'hidden', timeout: 45_000 })
+      .waitFor({ state: 'hidden', timeout: 15_000 })
       .catch(() => {
         // If no spinner ever appeared, continue.
       });

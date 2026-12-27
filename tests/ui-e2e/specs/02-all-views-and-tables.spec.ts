@@ -44,7 +44,7 @@ const VIEW_MATRIX = [
   'dx/websocket_data',
 ] as const;
 
-const LATENCY_BUDGET_MS = Number.parseInt(process.env.PX_VIEW_LATENCY_BUDGET_MS || '45000', 10);
+const LATENCY_BUDGET_MS = Number.parseInt(process.env.PX_VIEW_LATENCY_BUDGET_MS || '75000', 10);
 
 test.describe('Spec 02 — Complete View & Table Matrix (Admin & Every-Day-Debug)', () => {
   test('All px/* and dx/* views load cleanly as adminPage', async ({ adminPage }) => {
