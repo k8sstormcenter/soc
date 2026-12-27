@@ -37,6 +37,9 @@ pixie:
     enableTLSTracing: false
     enableJavaTLSTracing: true
     enableWebSocketReconstruction: true
+    maxDeadPIDs: 16384
+    deadPIDRetentionTimeS: 900
+    connTrackerMemUsageBytes: 134217728
     startupTracepointsConfigMap: ""
     resources:
       requests: {cpu: 100m, memory: 512Mi}

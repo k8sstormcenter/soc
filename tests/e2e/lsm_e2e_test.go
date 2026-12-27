@@ -520,6 +520,21 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 			"echo secret > "+lsmBlockedSecret+" 2>/dev/null || true; sleep 3600",
 		)
 
+		// Wait until dx-daemon has indexed the Enforce pod before triggering the single DENIED event
+		// so the 5s audit tailer never races ahead of the 30s profile collector.
+		pollUntil(t, "dx_apparmor_profiles enforce active_mode", 3*time.Minute, 5*time.Second, func() (bool, string, error) {
+			q := fmt.Sprintf(
+				`SELECT active_mode FROM forensic_db.dx_apparmor_profiles FINAL WHERE workload_name = %s ORDER BY updated_at DESC LIMIT 1`,
+				sqlQuote(lsmTestWorkload),
+			)
+			out, err := chExec(chPod, q)
+			if err != nil {
+				return false, "", err
+			}
+			mode := strings.TrimSpace(out)
+			return mode == "Enforce", "active_mode=" + mode, nil
+		})
+
 		// Attempt disallowed access directly inside the container; Linux kernel must deny it.
 		out, err := execInLSMWorkload("sh", "-c", "cat "+lsmBlockedSecret)
 		if err == nil {
@@ -574,19 +589,9 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 			"sleep 3600",
 		)
 
-		nowSec := time.Now().Unix()
-		avcLines := []string{
-			fmt.Sprintf(
-				`type=AVC msg=audit(%d.001:901): avc:  denied  { read } for  pid=4242 comm="cat" name="lsm-audit-probe" dev="overlay" ino=12345 scontext=system_u:system_r:%s:s0 tcontext=system_u:object_r:container_file_t:s0 tclass=file permissive=1`,
-				nowSec, lsmSelinuxTypeC,
-			),
-			fmt.Sprintf(
-				`type=AVC msg=audit(%d.002:902): avc:  denied  { read } for  pid=4243 comm="cat" name="lsm-blocked-secret" dev="overlay" ino=12346 scontext=system_u:system_r:%s:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0`,
-				nowSec, lsmSelinuxTypeE,
-			),
-		}
-		appendAuditLogLines(t, avcLines)
-
+		// Wait until dx-daemon has indexed the SELinux profiles before injecting AVC lines
+		// so the 5s audit tailer never deduplicates them with an empty workload_name ahead of
+		// the 30s profile collector.
 		pollUntil(t, "dx_apparmor_profiles selinux workload row", 3*time.Minute, 5*time.Second, func() (bool, string, error) {
 			q := fmt.Sprintf(
 				`SELECT count() FROM forensic_db.dx_apparmor_profiles FINAL WHERE workload_name = %s AND (complain_profile = %s OR enforce_profile = %s OR active_profile IN (%s, %s))`,
@@ -599,6 +604,19 @@ func TestLSMEndToEndPlumbing(t *testing.T) {
 			cnt, _ := strconv.Atoi(strings.TrimSpace(out))
 			return cnt > 0, "count=" + strings.TrimSpace(out), nil
 		})
+
+		nowSec := time.Now().Unix()
+		avcLines := []string{
+			fmt.Sprintf(
+				`type=AVC msg=audit(%d.001:901): avc:  denied  { read } for  pid=4242 comm="cat" name="lsm-audit-probe" dev="overlay" ino=12345 scontext=system_u:system_r:%s:s0 tcontext=system_u:object_r:container_file_t:s0 tclass=file permissive=1`,
+				nowSec, lsmSelinuxTypeC,
+			),
+			fmt.Sprintf(
+				`type=AVC msg=audit(%d.002:902): avc:  denied  { read } for  pid=4243 comm="cat" name="lsm-blocked-secret" dev="overlay" ino=12346 scontext=system_u:system_r:%s:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0`,
+				nowSec, lsmSelinuxTypeE,
+			),
+		}
+		appendAuditLogLines(t, avcLines)
 
 		pollUntil(t, "dx_apparmor_events selinux ALLOWED and DENIED", 3*time.Minute, 5*time.Second, func() (bool, string, error) {
 			q := fmt.Sprintf(
