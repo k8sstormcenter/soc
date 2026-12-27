@@ -84,8 +84,11 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-intelligence-rc1@sha256:e32d47655ba7d3fb2f4393809c1314b3444daa087b98fda828ab0832c793743b
+        image: docker.io/tanzeee/dx-daemon:0.6.0-intelligence-rc2@sha256:b5208f4b847ccfa8e8f3101b0660d80f1900aec0e1540a54c7be2a4312f21fb3
         imagePullPolicy: IfNotPresent
+        securityContext:
+          seLinuxOptions:
+            type: spc_t
         ports:
         - {name: findings, containerPort: 9099, hostPort: 9099}
         env:
@@ -124,11 +127,14 @@ spec:
         - {name: alert-key, mountPath: /etc/dx/node-agent-direct-jwt, readOnly: true}
         # The login to ClickHouse (tree/clickhouse-lab/ensure-tls.sh).
         - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
+        - {name: host-sys-fs, mountPath: /host/sys/fs, readOnly: true}
       volumes:
       - name: alert-key
         secret: {secretName: node-agent-direct-jwt}
       - name: ch-client
         secret: {secretName: dx-clickhouse-tls}
+      - name: host-sys-fs
+        hostPath: {path: /sys/fs, type: Directory}
 ---
 apiVersion: v1
 kind: Service

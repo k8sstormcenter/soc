@@ -81,6 +81,9 @@ spec:
       - name: dx-daemon
         image: {{ include "soc.image" .Values.aedx.dxDaemon.image }}
         imagePullPolicy: IfNotPresent
+        securityContext:
+          seLinuxOptions:
+            type: spc_t
         ports:
         - {name: findings, containerPort: 9099, hostPort: 9099}
         env:
@@ -145,6 +148,7 @@ spec:
         {{- if not (eq .Values.aedx.dxDaemon.mountHostLogs false) }}
         - {name: host-var-log, mountPath: /host/var/log, readOnly: true}
         {{- end }}
+        - {name: host-sys-fs, mountPath: /host/sys/fs, readOnly: true}
         {{- with .Values.aedx.dxDaemon.extraVolumeMounts }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -166,6 +170,8 @@ spec:
       - name: host-var-log
         hostPath: {path: /var/log}
       {{- end }}
+      - name: host-sys-fs
+        hostPath: {path: /sys/fs, type: Directory}
       {{- with .Values.aedx.dxDaemon.extraVolumes }}
       {{- toYaml . | nindent 6 }}
       {{- end }}
