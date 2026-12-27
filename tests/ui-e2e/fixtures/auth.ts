@@ -55,6 +55,7 @@ export function runKubectl(args: string[], stdin?: string): string {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     timeout: 60_000,
+    maxBuffer: 64 * 1024 * 1024,
   });
 }
 
@@ -83,6 +84,18 @@ export function hasRoleAuth(label: 'admin' | 'debug'): boolean {
   if (creds.email && creds.password) return true;
   if (creds.apiKey) return true;
   return false;
+}
+
+/**
+ * Returns true only when interactive browser session auth is configured
+ * (storageState file or email+password), NOT API-key-only mode.
+ * Pixie Cloud blocks API keys from mutating org RBAC / P2 scrubbing settings.
+ */
+export function hasInteractiveSessionAuth(label: 'admin' | 'debug'): boolean {
+  const creds = getRoleCredentials(label);
+  return Boolean(
+    (creds.storageState && fs.existsSync(creds.storageState)) || (creds.email && creds.password),
+  );
 }
 
 /**
@@ -186,7 +199,11 @@ export type RoleFixtures = {
 };
 
 export const test = base.extend<RoleFixtures>({
-  adminContext: async ({ browser }, use) => {
+  adminContext: async ({ browser }, use, testInfo) => {
+    if (!hasRoleAuth('admin')) {
+      testInfo.skip(true, 'Admin role auth credentials not configured.');
+      return;
+    }
     const creds = getRoleCredentials('admin');
     const { context } = await createAuthenticatedContext(browser, creds);
     await use(context);
@@ -197,7 +214,11 @@ export const test = base.extend<RoleFixtures>({
     const page = existing || (await adminContext.newPage());
     await use(page);
   },
-  debugContext: async ({ browser }, use) => {
+  debugContext: async ({ browser }, use, testInfo) => {
+    if (!hasRoleAuth('debug')) {
+      testInfo.skip(true, 'Debug role auth credentials not configured.');
+      return;
+    }
     const creds = getRoleCredentials('debug');
     const { context } = await createAuthenticatedContext(browser, creds);
     await use(context);
@@ -320,28 +341,37 @@ export async function openLiveViewAndAssertHealthy(
 
   const grpcWebResponses: string[] = [];
   const grpcWebStatuses: number[] = [];
+  const pendingReads: Promise<void>[] = [];
 
-  const onResponse = async (resp: Response) => {
+  const onResponse = (resp: Response) => {
     if (resp.url().includes('ExecuteScript')) {
       grpcWebStatuses.push(resp.status());
-      try {
-        const text = await resp.text();
-        grpcWebResponses.push(text);
-      } catch {
-        // Streaming/aborted responses may not expose a body after close.
-      }
+      pendingReads.push(
+        resp
+          .text()
+          .then((text) => {
+            grpcWebResponses.push(text);
+          })
+          .catch(() => {
+            // Streaming/aborted responses may not expose a body after close.
+          }),
+      );
     }
   };
 
   page.on('response', onResponse);
   const startedAt = Date.now();
   try {
+    // Register ExecuteScript listener BEFORE navigation so fast initial requests are never missed.
+    const execRespPromise = page
+      .waitForResponse((r) => r.url().includes('ExecuteScript'), { timeout: 15_000 })
+      .catch(() => null);
+
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
 
-    // Wait briefly for ExecuteScript request to kick off and finish.
-    await page.waitForResponse((r) => r.url().includes('ExecuteScript'), { timeout: 30_000 }).catch(() => {
-      // Some cached/instant views may not fire a fresh ExecuteScript immediately.
-    });
+    if (grpcWebStatuses.length === 0) {
+      await execRespPromise;
+    }
 
     // Wait for loading spinners / progressbars to clear.
     const spinner = page.locator(
@@ -358,6 +388,7 @@ export async function openLiveViewAndAssertHealthy(
     await page.waitForTimeout(1_000);
   } finally {
     page.off('response', onResponse);
+    await Promise.allSettled(pendingReads);
   }
 
   const durationMs = Date.now() - startedAt;

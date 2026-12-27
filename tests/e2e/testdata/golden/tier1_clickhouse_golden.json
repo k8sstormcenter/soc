@@ -17,7 +17,11 @@
         "active_profile",
         "active_mode",
         "spo_status",
-        "pods_attached"
+        "pods_attached",
+        "image_digest",
+        "spec_checksum",
+        "attachment_phase",
+        "attachment_message"
       ],
       "where": "namespace = 'golden-probe' AND workload_name = 'golden-app'",
       "min_rows": 1,

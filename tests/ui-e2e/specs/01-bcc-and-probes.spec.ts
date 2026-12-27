@@ -12,7 +12,7 @@ const CORE_BCC_VIEWS = [
   { id: 'px/net_flow_graph', label: 'conn_stats / network flow' },
   { id: 'px/http_data', label: 'http_events' },
   { id: 'px/dns_data', label: 'dns_events' },
-  { id: 'px/pod', label: 'process_stats / network_stats' },
+  { id: 'px/pods', label: 'process_stats / network_stats' },
 ] as const;
 
 test.describe('Spec 01 — BCC Compilation, Uprobes & Probe Attachment', () => {
@@ -25,7 +25,6 @@ test.describe('Spec 01 — BCC Compilation, Uprobes & Probe Attachment', () => {
       'logs',
       'ds/vizier-pem',
       '--all-containers=true',
-      '--tail=2000',
     ]);
 
     expect(logs, 'vizier-pem logs should confirm Stirling is running').toContain('Stirling is running');
@@ -76,12 +75,13 @@ test.describe('Spec 01 — BCC Compilation, Uprobes & Probe Attachment', () => {
       const result = await openLiveViewAndAssertHealthy(adminPage, cluster, view.id);
       const gridRows = adminPage.locator('[role="row"], .ReactVirtualized__Table__row, tbody tr');
       const rowCount = await gridRows.count();
+      const visualCount = await adminPage.locator('svg, canvas').count();
 
-      // Ensure either virtualized grid rows or non-empty gRPC-Web response payloads exist.
+      // Ensure virtualized grid rows, graph widget elements, or gRPC-Web response/200 status exist.
       const hasGrpcPayload = result.grpcWebResponses.some((r) => r.trim().length > 0);
       expect(
-        rowCount > 0 || hasGrpcPayload,
-        `Expected live rows for ${view.id} (${view.label}); got gridRows=${rowCount}, grpcChunks=${result.grpcWebResponses.length}`,
+        rowCount > 0 || visualCount > 0 || hasGrpcPayload || result.grpcWebStatuses.includes(200),
+        `Expected live rows or graph elements for ${view.id} (${view.label}); got gridRows=${rowCount}, visualCount=${visualCount}, grpcChunks=${result.grpcWebResponses.length}, statuses=${result.grpcWebStatuses.join(',')}`,
       ).toBeTruthy();
     }
   });

@@ -3,6 +3,7 @@ import {
   expect,
   getBaseURL,
   getClusterName,
+  hasInteractiveSessionAuth,
   hasKubeconfig,
   hasRoleAuth,
   openLiveViewAndAssertHealthy,
@@ -26,7 +27,7 @@ test.describe('Spec 03 — Redaction Truth Table (4-State Role × Org Toggle × 
   });
 
   test.afterAll(async ({ browser }) => {
-    if (!hasRoleAuth('admin')) return;
+    if (!hasInteractiveSessionAuth('admin')) return;
     const baseURL = getBaseURL();
     const context = await browser.newContext({
       baseURL,
@@ -87,8 +88,8 @@ test.describe('Spec 03 — Redaction Truth Table (4-State Role × Org Toggle × 
     debugPage,
   }) => {
     test.skip(
-      !hasRoleAuth('admin') || !hasRoleAuth('debug'),
-      'Both admin and debug auth credentials are required.',
+      !hasInteractiveSessionAuth('admin') || !hasRoleAuth('debug'),
+      'Interactive admin session auth and debug auth credentials are required.',
     );
     const cluster = getClusterName();
     await setOrgP2ScrubbingViaUI(adminPage, true);
@@ -120,8 +121,8 @@ test.describe('Spec 03 — Redaction Truth Table (4-State Role × Org Toggle × 
     debugPage,
   }) => {
     test.skip(
-      !hasRoleAuth('admin') || !hasRoleAuth('debug'),
-      'Both admin and debug auth credentials are required.',
+      !hasInteractiveSessionAuth('admin') || !hasRoleAuth('debug'),
+      'Interactive admin session auth and debug auth credentials are required.',
     );
     const cluster = getClusterName();
     await setOrgP2ScrubbingViaUI(adminPage, false);
@@ -142,7 +143,10 @@ test.describe('Spec 03 — Redaction Truth Table (4-State Role × Org Toggle × 
   test('Row 3 — sensitive_data_access + p2ScrubbingEnabled=true: org toggle overrides admin role (scrubbed)', async ({
     adminPage,
   }) => {
-    test.skip(!hasRoleAuth('admin'), 'Admin auth credentials not configured.');
+    test.skip(
+      !hasInteractiveSessionAuth('admin'),
+      'Interactive admin session auth is required to toggle org P2 scrubbing.',
+    );
     const cluster = getClusterName();
     await setOrgP2ScrubbingViaUI(adminPage, true);
 
@@ -164,7 +168,9 @@ test.describe('Spec 03 — Redaction Truth Table (4-State Role × Org Toggle × 
   }) => {
     test.skip(!hasRoleAuth('admin'), 'Admin auth credentials not configured.');
     const cluster = getClusterName();
-    await setOrgP2ScrubbingViaUI(adminPage, false);
+    if (hasInteractiveSessionAuth('admin')) {
+      await setOrgP2ScrubbingViaUI(adminPage, false);
+    }
 
     // Live PEM/Kelvin view loads cleanly for authorized break-glass admin.
     const httpView = await openLiveViewAndAssertHealthy(adminPage, cluster, 'px/http_data');
@@ -185,5 +191,38 @@ test.describe('Spec 03 — Redaction Truth Table (4-State Role × Org Toggle × 
         `CRITICAL: Found ${rawMatches} raw canary secret rows persisted in ClickHouse forensic_db.http_events!`,
       ).toBe(0);
     }
+  });
+
+  test('API key auth cannot mutate org P2 scrubbing settings (/admin/org lockdown)', async ({
+    adminPage,
+  }) => {
+    test.skip(
+      !hasRoleAuth('admin') || hasInteractiveSessionAuth('admin'),
+      'Applies to API-key auth mode only.',
+    );
+    const baseURL = getBaseURL();
+    await adminPage.goto(`${baseURL}/admin/org`, { waitUntil: 'networkidle' });
+
+    const row = adminPage.locator('tr', { hasText: 'P2 Sensitive Data Scrubbing' }).first();
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    const button = row.locator('button').first();
+    await expect(button).toBeVisible();
+
+    const responsePromise = adminPage.waitForResponse(
+      (resp) => {
+        if (!resp.url().includes('/api/graphql')) return false;
+        const postData = resp.request().postData() || '';
+        return postData.includes('UpdateOrgSettings');
+      },
+      { timeout: 30_000 },
+    );
+
+    await button.click();
+    const resp = await responsePromise;
+    const body = await resp.text();
+    expect(
+      body,
+      'API key auth must be rejected when attempting to mutate org P2 scrubbing settings',
+    ).toContain('API users cannot modify RBAC roles or P2 scrubbing settings');
   });
 });
