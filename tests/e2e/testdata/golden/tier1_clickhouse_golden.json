@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "description": "Tier 1 Golden Fixture invariants for ClickHouse forensic_db tables populated by golden-probe.",
+  "tables": {
+    "dx_apparmor_profiles": {
+      "required_columns": [
+        "updated_at",
+        "event_time",
+        "hostname",
+        "cluster_name",
+        "namespace",
+        "workload_kind",
+        "workload_name",
+        "container",
+        "sbob_name",
+        "complain_profile",
+        "active_profile",
+        "active_mode",
+        "spo_status",
+        "pods_attached",
+        "image_digest",
+        "spec_checksum",
+        "attachment_phase",
+        "attachment_message"
+      ],
+      "where": "namespace = 'golden-probe' AND workload_name = 'golden-app'",
+      "min_rows": 1,
+      "final": true,
+      "expected_invariants": {
+        "namespace": "golden-probe",
+        "workload_name": "golden-app",
+        "active_mode": "Complain",
+        "spo_status": "Installed"
+      }
+    },
+    "dx_apparmor_events": {
+      "required_columns": [
+        "time_",
+        "event_time",
+        "hostname",
+        "namespace",
+        "workload_name",
+        "container",
+        "profile",
+        "action",
+        "operation",
+        "comm",
+        "name",
+        "requested_mask",
+        "denied_mask"
+      ],
+      "where": "namespace = 'golden-probe' AND profile = 'golden-app-aa-c'",
+      "min_rows": 1,
+      "expected_actions_any_of": [
+        "ALLOWED",
+        "DENIED"
+      ]
+    },
+    "dx_process_forest": {
+      "required_columns": [
+        "hostname",
+        "updated_at",
+        "origin",
+        "start_ns",
+        "pod"
+      ],
+      "where": "pod LIKE 'golden-probe/%'",
+      "min_rows": 1
+    },
+    "kubescape_logs": {
+      "required_columns": [
+        "event_time",
+        "RuleID",
+        "message",
+        "RuntimeK8sDetails",
+        "RuntimeProcessDetails"
+      ],
+      "where": "JSONExtractString(RuntimeK8sDetails, 'namespace') = 'golden-probe'",
+      "min_rows": 1,
+      "optional_if_absent": false
+    },
+    "dx_alerts": {
+      "required_columns": [
+        "event_time"
+      ],
+      "where": "1=1",
+      "min_rows": 0,
+      "optional_if_absent": true
+    },
+    "dx_incidents": {
+      "required_columns": [
+        "incident",
+        "event_time",
+        "hostname"
+      ],
+      "where": "1=1",
+      "min_rows": 0,
+      "final": true,
+      "optional_if_absent": true
+    }
+  }
+}

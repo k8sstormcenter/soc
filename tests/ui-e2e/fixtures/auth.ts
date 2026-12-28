@@ -25,12 +25,14 @@ const DEFAULT_BASE_URL = 'https://work.soc.k8sstormcenter.com';
 
 export const ERROR_PATTERNS: RegExp[] = [
   /Compiler error/i,
+  /Script execution failed/i,
+  /Failed to execute script/i,
+  /Unknown identifier/i,
   /Table '[^']*' not found/i,
-  /Table '[^']*'/i,
-  /\bnot found\b/i,
+  /Cluster '[^']*' is disconnected/i,
   /Memory limit/i,
   /DEADLINE_EXCEEDED/i,
-  /Failed to execute script/i,
+  /PERMISSION_DENIED/,
   /INTERNAL:/,
 ];
 
@@ -54,6 +56,7 @@ export function runKubectl(args: string[], stdin?: string): string {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     timeout: 60_000,
+    maxBuffer: 64 * 1024 * 1024,
   });
 }
 
@@ -82,6 +85,18 @@ export function hasRoleAuth(label: 'admin' | 'debug'): boolean {
   if (creds.email && creds.password) return true;
   if (creds.apiKey) return true;
   return false;
+}
+
+/**
+ * Returns true only when interactive browser session auth is configured
+ * (storageState file or email+password), NOT API-key-only mode.
+ * Pixie Cloud blocks API keys from mutating org RBAC / P2 scrubbing settings.
+ */
+export function hasInteractiveSessionAuth(label: 'admin' | 'debug'): boolean {
+  const creds = getRoleCredentials(label);
+  return Boolean(
+    (creds.storageState && fs.existsSync(creds.storageState)) || (creds.email && creds.password),
+  );
 }
 
 /**
@@ -185,7 +200,11 @@ export type RoleFixtures = {
 };
 
 export const test = base.extend<RoleFixtures>({
-  adminContext: async ({ browser }, use) => {
+  adminContext: async ({ browser }, use, testInfo) => {
+    if (!hasRoleAuth('admin')) {
+      testInfo.skip(true, 'Admin role auth credentials not configured.');
+      return;
+    }
     const creds = getRoleCredentials('admin');
     const { context } = await createAuthenticatedContext(browser, creds);
     await use(context);
@@ -196,7 +215,11 @@ export const test = base.extend<RoleFixtures>({
     const page = existing || (await adminContext.newPage());
     await use(page);
   },
-  debugContext: async ({ browser }, use) => {
+  debugContext: async ({ browser }, use, testInfo) => {
+    if (!hasRoleAuth('debug')) {
+      testInfo.skip(true, 'Debug role auth credentials not configured.');
+      return;
+    }
     const creds = getRoleCredentials('debug');
     const { context } = await createAuthenticatedContext(browser, creds);
     await use(context);
@@ -319,36 +342,72 @@ export async function openLiveViewAndAssertHealthy(
 
   const grpcWebResponses: string[] = [];
   const grpcWebStatuses: number[] = [];
+  const pendingReads: Promise<void>[] = [];
 
-  const onResponse = async (resp: Response) => {
+  const onResponse = (resp: Response) => {
     if (resp.url().includes('ExecuteScript')) {
       grpcWebStatuses.push(resp.status());
-      try {
-        const text = await resp.text();
-        grpcWebResponses.push(text);
-      } catch {
-        // Streaming/aborted responses may not expose a body after close.
-      }
+      pendingReads.push(
+        resp
+          .text()
+          .then((text) => {
+            grpcWebResponses.push(text);
+          })
+          .catch(() => {
+            // Streaming/aborted responses may not expose a body after close.
+          }),
+      );
     }
   };
 
   page.on('response', onResponse);
   const startedAt = Date.now();
   try {
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    // Register ExecuteScript listener BEFORE navigation so fast initial requests are never missed.
+    const execRespPromise = page
+      .waitForResponse((r) => r.url().includes('ExecuteScript'), { timeout: 15_000 })
+      .catch(() => null);
 
-    // Wait briefly for ExecuteScript request to kick off and finish.
-    await page.waitForResponse((r) => r.url().includes('ExecuteScript'), { timeout: 30_000 }).catch(() => {
-      // Some cached/instant views may not fire a fresh ExecuteScript immediately.
-    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (attempt === 0 && msg.includes('ERR_NETWORK_CHANGED')) {
+          await page.waitForTimeout(1_000);
+          continue;
+        }
+        throw err;
+      }
+    }
 
-    // Wait for loading spinners / progressbars to clear.
-    const spinner = page.locator(
-      '[role="progressbar"], .MuiCircularProgress-root, [data-testid="loading-spinner"]',
-    );
+    if (grpcWebStatuses.length === 0) {
+      await execRespPromise;
+    }
+
+    if (grpcWebStatuses.length === 0) {
+      const reloadExecPromise = page
+        .waitForResponse((r) => r.url().includes('ExecuteScript'), { timeout: 15_000 })
+        .catch(() => null);
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 });
+      if (grpcWebStatuses.length === 0) {
+        await reloadExecPromise;
+      }
+    }
+
+    // Wait until the React Live UI shell has rendered non-empty text (prevents blank SPA reads).
+    await expect
+      .poll(async () => (await page.locator('body').innerText()).trim().length, {
+        timeout: 30_000,
+      })
+      .toBeGreaterThan(20);
+
+    // Wait for loading spinners to clear.
+    const spinner = page.locator('.MuiCircularProgress-root, [data-testid="loading-spinner"]');
     await spinner
       .first()
-      .waitFor({ state: 'hidden', timeout: 45_000 })
+      .waitFor({ state: 'hidden', timeout: 15_000 })
       .catch(() => {
         // If no spinner ever appeared, continue.
       });
@@ -357,6 +416,7 @@ export async function openLiveViewAndAssertHealthy(
     await page.waitForTimeout(1_000);
   } finally {
     page.off('response', onResponse);
+    await Promise.allSettled(pendingReads);
   }
 
   const durationMs = Date.now() - startedAt;

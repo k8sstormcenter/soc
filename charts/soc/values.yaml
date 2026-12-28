@@ -57,8 +57,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-intelligence-rc1
-      digest: sha256:99cd7a12a5f4f9a3bd3e1db318d0d0d4f21d880e2fecea9b7e5611686a4747fa
+      tag: 0.16.99-justice-rc1
+      digest: sha256:52064063dade1c300064ca4cdb130c7fee1ce55dd27cf678b415755f7d4d2053
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     dentryWritesStanding: false
@@ -71,8 +71,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-intelligence-rc3
-      digest: sha256:a655ed14ea98da7d3cfe98c9cc62e2795f92a7e17f53120bd128bf9010d02a40
+      tag: 0.6.0-justice-rc2
+      digest: sha256:4ce2baf660a3306d3c81fe2e6515341a12cc3174db01a2f0130654bb1dda7843
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
