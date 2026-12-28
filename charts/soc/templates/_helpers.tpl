@@ -6,7 +6,7 @@
 {{- end }}
 
 {{- define "soc.hookImage" -}}
-{{ .Values.hooks.image.repository }}:{{ .Values.hooks.image.tag }}
+{{ include "soc.image" .Values.hooks.image }}
 {{- end }}
 
 {{- define "soc.image" -}}

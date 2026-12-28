@@ -81,6 +81,7 @@ spec:
         - {name: PX_STIRLING_WEBSOCKET_RECONSTRUCT_MESSAGES, value: {{ ternary "true" "false" .Values.pixie.standalonePem.enableWebSocketReconstruction | quote }}}
         - {name: PL_MDS_MAX_DEAD_PIDS, value: {{ int64 .Values.pixie.standalonePem.maxDeadPIDs | quote }}}
         - {name: PL_MDS_DEAD_PID_RETENTION_TIME_S, value: {{ int64 .Values.pixie.standalonePem.deadPIDRetentionTimeS | quote }}}
+        - {name: PL_MDS_DEAD_OBJECT_RETENTION_TIME_S, value: {{ int64 (.Values.pixie.standalonePem.deadObjectRetentionTimeS | default 900) | quote }}}
         - {name: PX_TOTAL_CONN_TRACKER_MEM_USAGE, value: {{ int64 .Values.pixie.standalonePem.connTrackerMemUsageBytes | quote }}}
         {{- if .Values.clickhouse.enabled }}
         - {name: PL_CLICKHOUSE_DSN, value: "clickhouse://forensic_analyst@clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:9440/forensic_db"}
