@@ -57,8 +57,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-justice-rc1
-      digest: sha256:52064063dade1c300064ca4cdb130c7fee1ce55dd27cf678b415755f7d4d2053
+      tag: 0.16.99-justice-rc3
+      digest: sha256:51a11903d6a8a3ed4df4d2aab6ab5aecddd35ab3c351461cc9b1c30c14161ec5
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     dentryWritesStanding: false
@@ -71,14 +71,15 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-justice-rc2
-      digest: sha256:4ce2baf660a3306d3c81fe2e6515341a12cc3174db01a2f0130654bb1dda7843
+      tag: 0.6.0-justice-rc7
+      digest: sha256:b8ceffe85a60b27340c7df05ca6733780b585bf3f595daad2f495107f54e393c
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
     staticWindowSeconds: 0
     suspicion: "1"
     requestEffect: "2"
+    scorerB: "1"
     extraEnv: []
     mountHostLogs: true
     extraVolumeMounts: []

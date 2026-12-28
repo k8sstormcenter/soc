@@ -84,7 +84,7 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-justice-rc2@sha256:4ce2baf660a3306d3c81fe2e6515341a12cc3174db01a2f0130654bb1dda7843
+        image: docker.io/tanzeee/dx-daemon:0.6.0-justice-rc7@sha256:b8ceffe85a60b27340c7df05ca6733780b585bf3f595daad2f495107f54e393c
         imagePullPolicy: IfNotPresent
         securityContext:
           seLinuxOptions:
@@ -113,6 +113,7 @@ spec:
         - {name: DX_PRECORRELATE_GRAPH, value: "1"}
         - {name: DX_NARROW_WINDOW_BEFORE_MS, value: "150"}
         - {name: DX_NARROW_WINDOW_AFTER_MS, value: "150"}
+        - {name: DX_SCORER_B, value: "1"}
         # Read login to ClickHouse: the certificate below names the user.
         - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8443/forensic_db"}
         readinessProbe:
