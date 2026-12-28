@@ -1,0 +1,53 @@
+name: Chart Lint
+
+on:
+  pull_request:
+    branches: [lts]
+  workflow_dispatch:
+
+concurrency:
+  group: chart-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  helm-lint-and-template:
+    name: Helm Lint & Template
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout soc
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Setup Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.17.3
+
+      - name: Check helper scripts
+        run: |
+          for f in charts/soc/files/clickhouse/*.sh; do
+            echo "Checking $f"
+            sh -n "$f"
+          done
+
+      - name: Build chart dependencies and render modes
+        run: |
+          helm repo add altinity https://helm.altinity.com
+          helm repo add k8sstormcenter https://k8sstormcenter.github.io/helm-charts
+          helm dependency build charts/soc
+          helm lint charts/soc --set pixie.mode=external
+          helm lint charts/soc --set pixie.mode=standalone-pem
+          helm template soc charts/soc -n honey --set pixie.mode=external > /tmp/soc-external.yaml
+          helm template soc charts/soc -n honey --set pixie.mode=standalone-pem > /tmp/soc-standalone-pem.yaml
+          test -s /tmp/soc-external.yaml
+          test -s /tmp/soc-standalone-pem.yaml
+          test "$(grep -c '^kind: CronJob$' /tmp/soc-external.yaml || true)" -eq 1
+          grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-external.yaml
+          ! grep -q 'name: pixie-vizier-workload-profile-reader' /tmp/soc-standalone-pem.yaml
+          ! grep -q 'kubescape.io/user-defined-profile' /tmp/soc-external.yaml /tmp/soc-standalone-pem.yaml
+          if helm template soc charts/soc -n honey --set bobAutoSBoB.enabled=true >/dev/null 2>&1; then
+            echo "::error::Expected top-level bobAutoSBoB.enabled=true to fail fast"
+            exit 1
+          fi
