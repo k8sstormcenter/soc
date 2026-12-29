@@ -40,7 +40,7 @@ rules:
     resources: ["apiservices"]
     verbs: ["list"]
   - apiGroups: ["hostdata.sbob"]
-    resources: ["linuxsecurityhardeningstatuses", "cloudproviderinfos"]
+    resources: ["linuxsecurityhardeningstates", "linuxsecurityhardeningstatuses", "cloudproviderinfos"]
     verbs: ["list"]
   - apiGroups: ["profiles.sbob"]
     resources: ["runtimeprofiles"]

@@ -72,8 +72,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-kickass-rc1
-      digest: sha256:d50d2b3aa00b6e9f0461dc54fbc420918f397564c5b742ad0a469daea21fb0a8
+      tag: 0.6.0-kickass-rc2
+      digest: sha256:5d9959f004375ad0fd328d3bd1ffd3e766e6d20b0c498f9d478d24a84c37d1b5
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
@@ -117,7 +117,7 @@ bob-daemon:
   # installed the chart.
   certificates:
     strategy: initContainer
-  learningPeriod: 3h
+  learningPeriod: 30m
   clickhouse:
     url: "https://clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8443"
     user: "bob_daemon"
