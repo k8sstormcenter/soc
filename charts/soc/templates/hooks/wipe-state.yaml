@@ -121,7 +121,7 @@ rules:
     resources: ["containerprofiles"]
     verbs: ["get", "list", "delete"]
   - apiGroups: ["profiles.sbob"]
-    resources: ["runtimeprofiles"]
+    resources: ["runtimeprofiles", "rogueartifacts"]
     verbs: ["get", "list", "delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -401,11 +401,16 @@ spec:
               {{- end }}
 
               {{- if .Values.wipeState.learnedProfiles }}
-              echo "Step 4: Deleting learned ContainerProfiles and non-User RuntimeProfiles..."
+              echo "Step 4: Deleting learned ContainerProfiles, RogueArtifacts, and non-User RuntimeProfiles..."
               if kubectl api-resources --api-group=spdx.softwarecomposition.kubescape.io -o name 2>/dev/null | grep -qx 'containerprofiles.spdx.softwarecomposition.kubescape.io'; then
                 kubectl delete containerprofiles.spdx.softwarecomposition.kubescape.io -A --all --ignore-not-found
               else
                 echo "CRD containerprofiles.spdx.softwarecomposition.kubescape.io not found or not readable; skipping"
+              fi
+              if kubectl api-resources --api-group=profiles.sbob -o name 2>/dev/null | grep -qx 'rogueartifacts.profiles.sbob'; then
+                kubectl delete rogueartifacts.profiles.sbob -A --all --ignore-not-found
+              else
+                echo "CRD rogueartifacts.profiles.sbob not found or not readable; skipping"
               fi
               if kubectl api-resources --api-group=profiles.sbob -o name 2>/dev/null | grep -qx 'runtimeprofiles.profiles.sbob'; then
                 kubectl get runtimeprofiles.profiles.sbob -A \
