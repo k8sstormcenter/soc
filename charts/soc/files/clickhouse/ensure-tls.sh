@@ -45,6 +45,7 @@ PLACES="
 forensic_analyst:pl:clickhouse-client-tls
 ingest_writer:pl:adaptive-export-clickhouse-tls
 dx_reader:honey:dx-clickhouse-tls
+bob_daemon:honey:bob-clickhouse-tls
 "
 # Certificate users whose certificate another authority issues. This script
 # makes none for them.
@@ -232,5 +233,6 @@ echo "ClickHouse certificates made for the server and $(echo $USERS | sed 's/ /,
 if $renewal; then
   kubectl -n "$CH_NS" delete pod -l "clickhouse.altinity.com/chi=$CHI" --ignore-not-found >/dev/null
   kubectl -n honey get daemonset/dx-daemon >/dev/null 2>&1 && kubectl -n honey rollout restart daemonset/dx-daemon >/dev/null || true
+  kubectl -n honey get daemonset/bob-daemon >/dev/null 2>&1 && kubectl -n honey rollout restart daemonset/bob-daemon >/dev/null || true
   echo "ClickHouse restarted with the new certificate"
 fi

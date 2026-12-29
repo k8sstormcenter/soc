@@ -141,7 +141,7 @@ spec:
         # Read login to ClickHouse: the certificate below names the user.
         - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:8443/forensic_db"}
         {{- if eq (include "soc.calibrator.enabled" .) "true" }}
-        - {name: DX_CALIBRATOR_URL, value: "https://dx-calibrator.honey.svc:9443"}
+        - {name: DX_CALIBRATOR_URL, value: "https://dx-calibrator.honey.svc.{{ .Values.clusterDomain | default "cluster.local" }}:9443"}
         - {name: DX_CALIBRATOR_CA, value: "/etc/dx-calibrator/ca.crt"}
         - {name: DX_CALIBRATOR_TOKEN_FILE, value: "/var/run/secrets/dx-calibrator/token"}
         - {name: DX_CALIBRATOR_ACCOUNT, value: "system:serviceaccount:honey:dx-calibrator"}
