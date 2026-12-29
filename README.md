@@ -57,6 +57,8 @@ This stack needs a lot (meaning A LOT) of space, it is not performance or memory
 
 ### TL;DR 
 
+See [docs/install-helm.md](docs/install-helm.md) for the primary Helm install and Skaffold-to-Helm upgrade path (`helm upgrade --install soc charts/soc -n honey --reset-then-reuse-values --timeout 15m`), or use `skaffold deploy -m soc-alpha` below.
+
 Needs `kubectl`, `helm`, `skaffold` v2, `openssl`, `git` and the kernel-headers for
 the running kernel (pixie) and nodes with at least
 7 GiB memory: Pixie reserves 2 GiB on every node and ClickHouse 2 GiB on one. Make sure that you have enough disk space on
@@ -68,35 +70,26 @@ This branch (`lts`) installs these versions:
 
 | Component | Version |
 |---|---|
-| Pixie (vizier) | `0.14.19-anc10-bpf16` |
-| bob-daemon chart | `1.41.0-duckling290`, images `docker.io/entlein/duckling`  |
-| Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-echo-rc2` |
-| dx | `docker.io/tanzeee/dx-daemon:0.6.0-echo-rc2` |
+| Pixie (vizier) | `0.14.23-justice-rc.2` (via Operator `0.2.3-intelligence-rc.1` + `charts/pixie/values.yaml`) |
+| bob-daemon chart | `1.41.0-duckling302-kickass-rc6`, images `docker.io/entlein/duckling` (`operator-d1fa0f48`) |
+| Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc1` |
+| dx | `docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc4` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
 
-The export and dx images are pinned by digest in `tree/adaptive-export/adaptive-export.yaml`
-and `tree/dx/dx-daemon.yaml`; the chart version is pinned in `skaffold.yaml`.
+The export and dx images are pinned by digest in `charts/soc/values.yaml`,
+`tree/adaptive-export/adaptive-export.yaml`, and `tree/dx/dx-daemon.yaml`; the
+`bob-daemon` chart version is pinned in `charts/soc/Chart.yaml` and `skaffold.yaml`.
 
 1. Pixie, with your own account (sign up in the browser on first login):
 
-#### For kernels < 6.10
-
 ```sh
-bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
-export PX_CLOUD_ADDR=soc.k8sstormcenter.com
-px auth login --manual
-px deploy --vizier_version 0.14.19-anc10-bpf16 --pem_memory_request 2Gi --pem_memory_limit 4Gi
-export PIXIE_API_KEY=$(px api-key create -s -d soc)
+helm upgrade --install pixie \
+  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-intelligence-rc.1/pixie-operator-chart-0.2.3-intelligence-rc.1.tgz \
+  -n pl -f charts/pixie/values.yaml --reset-then-reuse-values \
+  --set customDeployKeySecret=pl-deploy-secrets
 ```
 
-##### For newer kernels 
-```sh
-bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
-export PX_CLOUD_ADDR=soc.k8sstormcenter.com
-px auth login --manual
-px deploy --vizier_version 0.14.23-echo-rc.3 --pem_memory_request 2Gi --pem_memory_limit 4Gi
-export PIXIE_API_KEY=$(px api-key create -s -d soc)
-```
+(Or with the `px` CLI: `px deploy --vizier_version 0.14.23-justice-rc.2 --pem_memory_request 2Gi --pem_memory_limit 4Gi`.)
 
 These are rolling builds, they are not GA, for the public images, please see the `main` branch or build your own :)
 

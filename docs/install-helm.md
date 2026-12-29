@@ -9,7 +9,7 @@ Both modes authenticate callers with projected Kubernetes ServiceAccount tokens 
 
 ## Prerequisites
 
-Default resource requests fit 3.8 GiB / 2-vCPU playground nodes (~1.5 GiB requested per node across ClickHouse, PEM, and `dx-daemon`); production clusters can raise `pemMemoryRequest` and ClickHouse resources via values overrides. Create the image pull secrets for `bob-daemon`, `dx-daemon`, and `adaptive-export`:
+Default resource requests fit 3.8 GiB / 2-vCPU playground nodes (~1.5 GiB requested per node across ClickHouse, PEM, and `dx-daemon`); production clusters can raise `pemMemoryRequest` and ClickHouse resources via values overrides.
 
 Create the namespaces and registry pull secrets (`pl/adaptive-export-pull`, `honey/dx-pull`, and `honey/duckling-pull`) before installing:
 
@@ -98,6 +98,15 @@ kubectl -n <app-namespace> rollout status deploy/<name> --timeout=5m
 ```
 
 The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-export-secrets` exist before installing in `external` mode.
+
+## Upgrading an Existing Skaffold Cluster (`soc-alpha` / `soc-stack`) to Helm
+
+If a cluster was previously deployed with `skaffold deploy -m soc-alpha` or `skaffold deploy -m soc-stack`, run the handover script once so the `soc` Helm release adopts existing workloads, CRs, and PVCs (including ClickHouse `forensic-soc-db`) in place with zero data loss, and retires the superseded `bob-daemon` / `kubescape` / `clickhouse-operator` release metadata secrets:
+
+```sh
+sh scripts/adopt-skaffold-to-helm.sh
+helm upgrade --install soc charts/soc -n honey --reset-then-reuse-values --timeout 15m
+```
 
 ## Baseline Profile Learning (Clean Run)
 
