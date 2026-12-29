@@ -171,8 +171,8 @@ bob-daemon:
   operator:
     image:
       repository: docker.io/entlein/duckling
-      tag: operator-abe2c9dc
-      digest: sha256:c71c1144c2d10bfbb4894c5099c4e4c4eed0353b4b0b51e02f2c22d2dff98100
+      tag: operator-d1fa0f48
+      digest: sha256:eec5e6c081e222d5ecb6bd92db1f128b074976c02f8cb7f21348c2f11278110e
   # EVERY SBOB IS LEARNED IN A CLEAN RUN. HOST PROFILES TOO.
   # IT IS OUR JOB TO GUARANTEE THAT EVERY SBOB WE USE IS CLEAN.
   # NO CLEAN RUN, NO SBOB.

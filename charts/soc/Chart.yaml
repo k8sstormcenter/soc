@@ -12,6 +12,6 @@ dependencies:
     repository: https://helm.altinity.com
     condition: clickhouse.enabled
   - name: bob-daemon
-    version: 1.41.0-duckling302-kickass-rc3
+    version: 1.41.0-duckling302-kickass-rc6
     repository: https://k8sstormcenter.github.io/helm-charts
     condition: kubescape.enabled
