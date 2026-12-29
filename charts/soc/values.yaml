@@ -125,6 +125,91 @@ bob-daemon:
             fieldPath: spec.nodeName
       - name: ENABLE_PROFILER
         value: "1"
+      - name: CLICKHOUSE_URL
+        value: "https://clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8443"
+      - name: CLICKHOUSE_USER
+        value: "bob_daemon"
+      - name: CLICKHOUSE_DATABASE
+        value: "sensor_db"
+      - name: CLICKHOUSE_SERVER_NAME
+        value: "clickhouse-forensic-soc-db.clickhouse.svc.cluster.local"
+    # Preserves all default nodeAgent volumeMounts from bob-daemon chart (Helm
+    # replaces lists rather than merging) and adds ch-client for sensor_db mTLS.
+    volumeMounts:
+      - mountPath: /host
+        mountPropagation: HostToContainer
+        name: host
+        readOnly: true
+      - mountPath: /var/lib/kubelet
+        mountPropagation: HostToContainer
+        name: kubeletdir
+      - mountPath: /run
+        mountPropagation: HostToContainer
+        name: run
+      - mountPath: /var
+        mountPropagation: HostToContainer
+        name: var
+        readOnly: true
+      - mountPath: /lib/modules
+        name: modules
+        readOnly: true
+      - mountPath: /sys/kernel/debug
+        name: debugfs
+      - mountPath: /sys/fs/cgroup
+        name: cgroup
+        readOnly: true
+      - mountPath: /sys/fs/bpf
+        name: bpffs
+      - mountPath: /data
+        name: data
+      - mountPath: /profiles
+        name: profiles
+      - mountPath: /boot
+        name: boot
+        readOnly: true
+      - mountPath: /etc/ch-client
+        name: ch-client
+        readOnly: true
+    volumes:
+      - hostPath:
+          path: /
+        name: host
+      - hostPath:
+          path: /var/lib/kubelet
+        name: kubeletdir
+      - hostPath:
+          path: /run
+        name: run
+      - hostPath:
+          path: /var
+        name: var
+      - hostPath:
+          path: /sys/fs/cgroup
+        name: cgroup
+      - hostPath:
+          path: /lib/modules
+        name: modules
+      - hostPath:
+          path: /sys/fs/bpf
+        name: bpffs
+      - hostPath:
+          path: /sys/kernel/debug
+        name: debugfs
+      - hostPath:
+          path: /boot
+        name: boot
+      - emptyDir:
+        name: data
+      - emptyDir:
+        name: profiles
+      - hostPath:
+          path: /
+          type: Directory
+        name: host-filesystem
+      - name: ch-client
+        secret:
+          secretName: bob-clickhouse-tls
+          optional: true
     directAlerts:
       enabled: true
       port: 50405
@@ -138,8 +223,8 @@ bob-daemon:
       # is also a failed POST (DNS: no such host) logged at warn — one per alert.
       # The path that feeds ClickHouse is stdoutExporter -> vector, chart default.
       alertManagerExporterUrls: []
-      maxLearningPeriod: 24h
-      learningPeriod: 3h
+      maxLearningPeriod: 3h
+      learningPeriod: 10m
       updatePeriod: 10000m
   capabilities:
     runtimeDetection: enable
@@ -185,6 +270,7 @@ bob-daemon:
       - name: ch-client
         secret:
           secretName: bob-clickhouse-tls
+          optional: true
     resources:
       requests:
         cpu: 50m
