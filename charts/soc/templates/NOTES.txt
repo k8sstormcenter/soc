@@ -2,7 +2,7 @@ IMPORTANT: After an install or a wipe, every application workload needs one roll
 
 WARNING: When upgrading an existing soc release (`helm upgrade`), ALWAYS pass `--reset-then-reuse-values` (NEVER `--reuse-values`, which retains old chart image defaults and skips new pinned digests).
 After upgrading, verify the running dx-daemon pod image digest matches the chart default:
-  kubectl -n {{ .Release.Namespace }} get pods -l app=dx-daemon -o jsonpath='{.items[*].spec.containers[0].image}'
+  kubectl -n honey get pods -l app=dx-daemon -o jsonpath='{.items[*].spec.containers[0].image}'
   Expected: {{ .Values.aedx.dxDaemon.image.repository }}:{{ .Values.aedx.dxDaemon.image.tag }}{{- if .Values.aedx.dxDaemon.image.digest }}@{{ .Values.aedx.dxDaemon.image.digest }}{{- end }}
 
 SOC stack installed (release: {{ .Release.Name }}).
