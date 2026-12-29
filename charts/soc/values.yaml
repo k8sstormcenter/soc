@@ -88,6 +88,15 @@ aedx:
     resources:
       requests: {cpu: 50m, memory: 128Mi}
       limits: {cpu: "1", memory: 1536Mi}
+  calibrator:
+    enabled: true
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
 
 clusterDomain: cluster.local
 
