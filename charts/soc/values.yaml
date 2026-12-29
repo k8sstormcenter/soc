@@ -117,7 +117,7 @@ bob-daemon:
   # installed the chart.
   certificates:
     strategy: initContainer
-  learningPeriod: 15m
+  learningPeriod: 30m
   clickhouse:
     url: "https://clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:8443"
     user: "bob_daemon"
