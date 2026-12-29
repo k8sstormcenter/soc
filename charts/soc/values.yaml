@@ -72,8 +72,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-kickass-rc2
-      digest: sha256:5d9959f004375ad0fd328d3bd1ffd3e766e6d20b0c498f9d478d24a84c37d1b5
+      tag: 0.6.0-kickass-rc3
+      digest: sha256:cfb940f80c28a433e842349f723eecacd74031530de780c989f803ab6da3d2db
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
@@ -168,6 +168,11 @@ bob-daemon:
     env:
       - name: ENABLE_PROFILER
         value: "1"
+  operator:
+    image:
+      repository: docker.io/entlein/duckling
+      tag: operator-abe2c9dc
+      digest: sha256:c71c1144c2d10bfbb4894c5099c4e4c4eed0353b4b0b51e02f2c22d2dff98100
   # EVERY SBOB IS LEARNED IN A CLEAN RUN. HOST PROFILES TOO.
   # IT IS OUR JOB TO GUARANTEE THAT EVERY SBOB WE USE IS CLEAN.
   # NO CLEAN RUN, NO SBOB.
