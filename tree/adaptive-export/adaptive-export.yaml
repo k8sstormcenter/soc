@@ -68,6 +68,8 @@ rules:
   - bob-daemon-bundle-policy
   verbs:
   - get
+- nonResourceURLs: ["/openid/v1/jwks"]
+  verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -80,6 +82,55 @@ roleRef:
 subjects:
 - kind: ServiceAccount
   name: pl-adaptive-export-service-account
+  namespace: pl
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pixie-vizier-jwks-reader
+rules:
+- nonResourceURLs: ["/openid/v1/jwks"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pixie-vizier-jwks-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pixie-vizier-jwks-reader
+subjects:
+- kind: ServiceAccount
+  name: query-broker-service-account
+  namespace: pl
+- kind: ServiceAccount
+  name: default
+  namespace: pl
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pixie-vizier-workload-profile-reader
+rules:
+- apiGroups: ["profiles.sbob"]
+  resources: ["runtimeprofiles", "rogueartifacts"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["spdx.softwarecomposition.kubescape.io"]
+  resources: ["containerprofiles"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pixie-vizier-workload-profile-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pixie-vizier-workload-profile-reader
+subjects:
+- kind: ServiceAccount
+  name: metadata-service-account
   namespace: pl
 ---
 # adaptive-export: node-local forensic capture operator. DaemonSet so each pod
@@ -106,7 +157,7 @@ spec:
       imagePullSecrets: [{name: adaptive-export-pull}]
       containers:
       - name: adaptive-export
-        image: docker.io/tanzeee/adaptive-export:0.16.99-justice-rc5@sha256:7c775e8eb37146498ceb63a03214c87c89dfea9ddf1e3ca31544693cdf8c2d1f
+        image: docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc1@sha256:7b237c663e69bd913037807cb67012423d0015be5380fc479cee34032df0860e
         ports:
         - {name: control, containerPort: 9100, hostPort: 9100}
         resources:
@@ -120,6 +171,10 @@ spec:
         - {name: AE_PPROF_ADDR, value: "127.0.0.1:6061"}
         - name: ADAPTIVE_VIZIER_DIRECT_ADDR
           value: "$(HOST_IP):50305"
+        - name: ADAPTIVE_CALLER_TOKEN_FILE
+          value: /var/run/secrets/px-soc/token
+        - name: PIXIE_CLUSTER_ID
+          valueFrom: {secretKeyRef: {name: pl-cluster-secrets, key: cluster-id, optional: true}}
         - name: PL_JWT_SIGNING_KEY
           valueFrom: {secretKeyRef: {name: pl-cluster-secrets, key: jwt-signing-key}}
         # The key above is read once at start. The mounted copy below is kept
@@ -173,6 +228,7 @@ spec:
         - {name: signing-key, mountPath: /var/run/pl-cluster-secrets, readOnly: true}
         # The login to ClickHouse (tree/clickhouse-lab/ensure-tls.sh).
         - {name: ch-client, mountPath: /etc/ch-client, readOnly: true}
+        - {name: px-soc-token, mountPath: /var/run/secrets/px-soc, readOnly: true}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: {drop: [ALL]}
@@ -182,6 +238,13 @@ spec:
         secret: {secretName: service-tls-certs}
       - name: ch-client
         secret: {secretName: adaptive-export-clickhouse-tls}
+      - name: px-soc-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: px-soc
+              expirationSeconds: 600
+              path: token
       - name: signing-key
         secret:
           secretName: pl-cluster-secrets

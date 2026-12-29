@@ -3,6 +3,8 @@ kind: ClickHouseInstallation
 metadata:
   name: forensic-soc-db
   namespace: clickhouse
+  annotations:
+    helm.sh/resource-policy: keep
 spec:
   configuration:
     zookeeper:
@@ -42,6 +44,9 @@ spec:
       # bound total in-flight queries (default 100) so a burst can't peg the node;
       # the Live UI runs one query per widget, dx views have up to ~25 widgets
       max_concurrent_queries: "32"
+      mark_cache_size: "134217728"
+      uncompressed_cache_size: "67108864"
+      index_mark_cache_size: "67108864"
       # native protocol over TLS; logins by client-certificate CN. The views
       # read through it.
       tcp_port_secure: "9440"
@@ -68,15 +73,17 @@ spec:
       forensic_analyst/max_execution_time: "90"
       forensic_analyst/max_threads: "2"
       forensic_analyst/max_concurrent_queries_for_user: "24"
-      # Memory: the container limit is 6Gi and the server keeps ~90% of it.
-      # 24 concurrent analyst queries at 4 GB each is 96 GB of allowed
-      # allocation on a 5.4 GB server — one browser tab of auto-refreshing
-      # profile panels OOMKilled the container on 2026-09-10. A query that
-      # exceeds its cap fails with MEMORY_LIMIT_EXCEEDED; the server, every
-      # insert and every other query continue. The largest known view read
+      # Memory: default resources request 512Mi and limit 4Gi (~3.6 GiB
+      # max_server_memory_usage with bounded mark_cache_size=128Mi; raise
+      # clickhouse.resources.limits.memory to 6Gi on 16+ GiB nodes).
+      # 24 concurrent analyst queries at 4 GB each would vastly exceed the
+      # server limit — one browser tab of auto-refreshing profile panels
+      # OOMKilled the container on 2026-09-10. A query that exceeds its cap
+      # fails with MEMORY_LIMIT_EXCEEDED; the server, every insert and every
+      # other query continue. The largest known view read
       # (dx_profiles__latest over every generation) is 82 MiB.
-      forensic_analyst/max_memory_usage: "1500000000"
-      forensic_analyst/max_memory_usage_for_user: "2500000000"
+      forensic_analyst/max_memory_usage: "536870912"
+      forensic_analyst/max_memory_usage_for_user: "1073741824"
 
       # dx_reader: read-only, no DDL, bounded execution and memory.
       dx_reader/readonly: "2"
@@ -84,8 +91,8 @@ spec:
       dx_reader/max_execution_time: "60"
       dx_reader/max_threads: "2"
       dx_reader/max_concurrent_queries_for_user: "16"
-      dx_reader/max_memory_usage: "1500000000"
-      dx_reader/max_memory_usage_for_user: "2000000000"
+      dx_reader/max_memory_usage: "536870912"
+      dx_reader/max_memory_usage_for_user: "805306368"
 
       # Ingest: INSERT allowed, no DELETE/ALTER/DDL.
       # Async insert: CH accumulates rows in RAM and flushes in bulk,
@@ -127,6 +134,15 @@ spec:
       dx_reader/networks/ip: "::/0"
       dx_reader/quota: default
       dx_reader/grants/query: "GRANT SELECT ON forensic_db.*"
+
+      # bob-daemon writes and reads sensor_db only; neither forensic_analyst nor
+      # dx_reader has grants on sensor_db. Its certificate is the Secret
+      # honey/bob-clickhouse-tls.
+      bob_daemon/profile: ingest_service
+      bob_daemon/ssl_certificates/common_name: bob_daemon
+      bob_daemon/networks/ip: "::/0"
+      bob_daemon/quota: default
+      bob_daemon/grants/query: "GRANT SELECT, INSERT, CREATE DATABASE, CREATE TABLE ON sensor_db.*"
 
       # provisioning account (databases, users, quotas); certificate login only
       provisioner/access_management: "1"
@@ -173,11 +189,11 @@ spec:
           # vizier-pem/dx/kubelet so CH can't starve the whole node under load
           resources:
             requests:
-              memory: 2Gi
-              cpu: "1"
+              memory: 512Mi
+              cpu: 250m
             limits:
-              memory: 6Gi
-              cpu: "3"
+              memory: 3Gi
+              cpu: "1"
 
     volumeClaimTemplates:
     - name: data-volume
@@ -186,4 +202,4 @@ spec:
         - ReadWriteOnce
         resources:
           requests:
-            storage: 5Gi
+            storage: 2Gi
