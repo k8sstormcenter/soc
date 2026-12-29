@@ -1,0 +1,29 @@
+{{- if .Values.kubescape.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-bob-operator-spo-write
+rules:
+  - apiGroups: ["profiles.sbob"]
+    resources: ["runtimeprofiles"]
+    verbs: ["create", "update", "patch"]
+  - apiGroups: ["security-profiles-operator.x-k8s.io"]
+    resources: ["apparmorprofiles", "selinuxprofiles", "rawselinuxprofiles"]
+    verbs: ["update", "patch"]
+  - apiGroups: ["sbob.k8sstormcenter.io"]
+    resources: ["apparmorattachments"]
+    verbs: ["create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}-bob-operator-spo-write
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}-bob-operator-spo-write
+subjects:
+  - kind: ServiceAccount
+    name: bob-operator
+    namespace: honey
+{{- end }}

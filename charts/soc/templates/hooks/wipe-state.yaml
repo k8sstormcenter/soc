@@ -431,6 +431,12 @@ spec:
               fi
               {{- end }}
 
+              echo "Restarting bob-daemon to clear in-memory AlertStream ring..."
+              if kubectl -n honey get ds/bob-daemon >/dev/null 2>&1; then
+                kubectl -n honey rollout restart ds/bob-daemon
+                kubectl -n honey rollout status ds/bob-daemon --timeout=180s
+              fi
+
               echo "Step 5: Resuming adaptive-export first..."
               remove_pause pl adaptive-export
               if kubectl -n pl get ds/adaptive-export >/dev/null 2>&1; then
