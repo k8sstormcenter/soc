@@ -121,7 +121,7 @@ rules:
     resources: ["containerprofiles"]
     verbs: ["get", "list", "delete"]
   - apiGroups: ["profiles.sbob"]
-    resources: ["runtimeprofiles"]
+    resources: ["runtimeprofiles", "rogueartifacts"]
     verbs: ["get", "list", "delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -300,20 +300,22 @@ spec:
                   exit 1
                 fi
                 echo "Using ClickHouse pod: $CH_POD"
-                BYTES="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client --query "SELECT toUInt64(coalesce(sum(bytes_on_disk), 0)) FROM system.parts WHERE database = 'forensic_db'" | tr -d '[:space:]')"
+                BYTES="$(kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client --query "SELECT toUInt64(coalesce(sum(bytes_on_disk), 0)) FROM system.parts WHERE database IN ('forensic_db', 'sensor_db')" | tr -d '[:space:]')"
                 if [ -z "$BYTES" ]; then
-                  echo "ERROR: could not determine forensic_db size on disk" >&2
+                  echo "ERROR: could not determine forensic_db/sensor_db size on disk" >&2
                   exit 1
                 fi
-                echo "forensic_db bytes_on_disk=${BYTES} (max allowed: ${MAX_DB_BYTES} = ${MAX_DB_GIB} GiB)"
+                echo "forensic_db+sensor_db bytes_on_disk=${BYTES} (max allowed: ${MAX_DB_BYTES} = ${MAX_DB_GIB} GiB)"
                 if [ "$BYTES" -gt "$MAX_DB_BYTES" ]; then
-                  echo "ERROR: forensic_db size (${BYTES} bytes) exceeds wipeState.maxDatabaseGiB (${MAX_DB_GIB} GiB); refusing to drop" >&2
+                  echo "ERROR: forensic_db+sensor_db size (${BYTES} bytes) exceeds wipeState.maxDatabaseGiB (${MAX_DB_GIB} GiB); refusing to drop" >&2
                   exit 1
                 fi
                 # Write db_wiped BEFORE DROP so a failed ledger write aborts without data loss and retries never drop twice.
                 record_ledger db_wiped
                 kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS forensic_db SYNC"
                 echo "Dropped forensic_db (if it existed)"
+                kubectl -n clickhouse exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS sensor_db SYNC"
+                echo "Dropped sensor_db (if it existed)"
                 cleanup_ch_rbac
               fi
               {{- end }}
@@ -399,11 +401,16 @@ spec:
               {{- end }}
 
               {{- if .Values.wipeState.learnedProfiles }}
-              echo "Step 4: Deleting learned ContainerProfiles and non-User RuntimeProfiles..."
+              echo "Step 4: Deleting learned ContainerProfiles, RogueArtifacts, and non-User RuntimeProfiles..."
               if kubectl api-resources --api-group=spdx.softwarecomposition.kubescape.io -o name 2>/dev/null | grep -qx 'containerprofiles.spdx.softwarecomposition.kubescape.io'; then
                 kubectl delete containerprofiles.spdx.softwarecomposition.kubescape.io -A --all --ignore-not-found
               else
                 echo "CRD containerprofiles.spdx.softwarecomposition.kubescape.io not found or not readable; skipping"
+              fi
+              if kubectl api-resources --api-group=profiles.sbob -o name 2>/dev/null | grep -qx 'rogueartifacts.profiles.sbob'; then
+                kubectl delete rogueartifacts.profiles.sbob -A --all --ignore-not-found
+              else
+                echo "CRD rogueartifacts.profiles.sbob not found or not readable; skipping"
               fi
               if kubectl api-resources --api-group=profiles.sbob -o name 2>/dev/null | grep -qx 'runtimeprofiles.profiles.sbob'; then
                 kubectl get runtimeprofiles.profiles.sbob -A \

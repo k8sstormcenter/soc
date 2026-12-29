@@ -11,7 +11,11 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "create", "patch"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["dx-calibrator-tls"]
+    verbs: ["get", "patch", "update"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
     resourceNames: ["dx-calibrator"]
