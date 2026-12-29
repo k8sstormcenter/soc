@@ -1,0 +1,79 @@
+{{- if eq (include "soc.calibrator.enabled" .) "true" }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-calibrator-tls
+  namespace: honey
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-15"
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["dx-calibrator"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    resourceNames: ["dx-daemon"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-calibrator-tls
+  namespace: honey
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-15"
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-setup
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-calibrator-tls
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-dx-calibrator-tls
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-10"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ .Values.hooks.activeDeadlineSeconds }}
+  template:
+    spec:
+      serviceAccountName: {{ .Release.Name }}-setup
+      restartPolicy: Never
+      containers:
+        - name: dx-calibrator-tls
+          image: {{ include "soc.hookImage" . }}
+          command: ["sh", "-c", "sh /scripts/ensure-calibrator-tls.sh"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: CLUSTER_DOMAIN
+              value: {{ .Values.clusterDomain | quote }}
+          {{- include "soc.podSecurity" . | nindent 10 }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ .Release.Name }}-setup
+        - name: tmp
+          emptyDir: {}
+{{- end }}

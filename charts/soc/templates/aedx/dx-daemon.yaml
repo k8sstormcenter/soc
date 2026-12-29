@@ -16,6 +16,12 @@ rules:
 - apiGroups: [""]
   resources: ["nodes", "pods", "services"]
   verbs: ["get", "list"]
+{{- if eq (include "soc.calibrator.enabled" .) "true" }}
+- apiGroups: [""]
+  resources: ["namespaces"]
+  resourceNames: ["kube-system"]
+  verbs: ["get"]
+{{- end }}
 - apiGroups: ["discovery.k8s.io"]
   resources: ["endpointslices"]
   verbs: ["get", "list"]
@@ -43,7 +49,11 @@ metadata: {name: dx-daemon-kssync, namespace: honey}
 rules:
 - apiGroups: ["coordination.k8s.io"]
   resources: ["leases"]
+  {{- if eq (include "soc.calibrator.enabled" .) "true" }}
+  resourceNames: ["dx-kssync", "dx-apparmor", "dx-calibrator"]
+  {{- else }}
   resourceNames: ["dx-kssync", "dx-apparmor"]
+  {{- end }}
   verbs: ["get", "update"]
 - apiGroups: ["coordination.k8s.io"]
   resources: ["leases"]
@@ -130,6 +140,12 @@ spec:
         - {name: DX_SCORER_B, value: {{ .Values.aedx.dxDaemon.scorerB | default "1" | quote }}}
         # Read login to ClickHouse: the certificate below names the user.
         - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:8443/forensic_db"}
+        {{- if eq (include "soc.calibrator.enabled" .) "true" }}
+        - {name: DX_CALIBRATOR_URL, value: "https://dx-calibrator.honey.svc:9443"}
+        - {name: DX_CALIBRATOR_CA, value: "/etc/dx-calibrator/ca.crt"}
+        - {name: DX_CALIBRATOR_TOKEN_FILE, value: "/var/run/secrets/dx-calibrator/token"}
+        - {name: DX_CALIBRATOR_ACCOUNT, value: "system:serviceaccount:honey:dx-calibrator"}
+        {{- end }}
         {{- with .Values.aedx.dxDaemon.extraEnv }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -146,6 +162,10 @@ spec:
         # Server certificate for :9099 P2 scrubber / findings endpoint (serverAuth only).
         - {name: dx-server-tls, mountPath: /etc/dx-server-tls, readOnly: true}
         - {name: px-soc-token, mountPath: /var/run/secrets/px-soc, readOnly: true}
+        {{- if eq (include "soc.calibrator.enabled" .) "true" }}
+        - {name: calibrator-ca, mountPath: /etc/dx-calibrator, readOnly: true}
+        - {name: calibrator-token, mountPath: /var/run/secrets/dx-calibrator, readOnly: true}
+        {{- end }}
         {{- if not (eq .Values.aedx.dxDaemon.mountHostLogs false) }}
         - {name: host-var-log, mountPath: /host/var/log, readOnly: true}
         {{- end }}
@@ -167,6 +187,21 @@ spec:
               audience: px-soc
               expirationSeconds: 600
               path: token
+      {{- if eq (include "soc.calibrator.enabled" .) "true" }}
+      - name: calibrator-ca
+        secret:
+          secretName: dx-calibrator-tls
+          items:
+          - key: ca.crt
+            path: ca.crt
+      - name: calibrator-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: dx-calibrator
+              expirationSeconds: 3600
+              path: token
+      {{- end }}
       {{- if not (eq .Values.aedx.dxDaemon.mountHostLogs false) }}
       - name: host-var-log
         hostPath: {path: /var/log}

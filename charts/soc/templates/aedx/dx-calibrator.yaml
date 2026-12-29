@@ -1,0 +1,205 @@
+{{- if eq (include "soc.calibrator.enabled" .) "true" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dx-calibrator
+  namespace: honey
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-dx-calibrator
+rules:
+  - nonResourceURLs: ["/openid/v1/jwks"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["nodes", "pods", "serviceaccounts", "services", "configmaps", "persistentvolumes"]
+    verbs: ["list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "daemonsets", "statefulsets", "replicasets"]
+    verbs: ["list"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["list"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies", "ingresses"]
+    verbs: ["list"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "clusterroles", "rolebindings", "clusterrolebindings"]
+    verbs: ["list"]
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses"]
+    verbs: ["list"]
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["validatingwebhookconfigurations", "mutatingwebhookconfigurations"]
+    verbs: ["list"]
+  - apiGroups: ["apiregistration.k8s.io"]
+    resources: ["apiservices"]
+    verbs: ["list"]
+  - apiGroups: ["hostdata.sbob"]
+    resources: ["linuxsecurityhardeningstatuses", "cloudproviderinfos"]
+    verbs: ["list"]
+  - apiGroups: ["profiles.sbob"]
+    resources: ["runtimeprofiles"]
+    verbs: ["list"]
+  - apiGroups: ["cilium.io"]
+    resources: ["ciliumnetworkpolicies", "ciliumclusterwidenetworkpolicies"]
+    verbs: ["list"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes"]
+    verbs: ["list"]
+  - apiGroups: ["networking.istio.io"]
+    resources: ["virtualservices"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}-dx-calibrator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}-dx-calibrator
+subjects:
+  - kind: ServiceAccount
+    name: dx-calibrator
+    namespace: honey
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dx-calibrator
+  namespace: honey
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dx-calibrator
+  namespace: honey
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dx-calibrator
+subjects:
+  - kind: ServiceAccount
+    name: dx-calibrator
+    namespace: honey
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dx-calibrator
+  namespace: honey
+spec:
+  selector:
+    app: dx-calibrator
+  ports:
+    - name: https
+      port: 9443
+      targetPort: https
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dx-calibrator
+  namespace: honey
+  labels:
+    app: dx-calibrator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dx-calibrator
+  template:
+    metadata:
+      labels:
+        app: dx-calibrator
+    spec:
+      serviceAccountName: dx-calibrator
+      {{- with .Values.aedx.dxDaemon.pullSecret }}
+      imagePullSecrets:
+        - name: {{ . }}
+      {{- end }}
+      {{- with .Values.aedx.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: dx-calibrator
+          image: {{ include "soc.image" .Values.aedx.dxDaemon.image }}
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/dx-calibrator"]
+          env:
+            - name: DX_CANARY_IMAGE
+              value: {{ include "soc.image" .Values.aedx.dxDaemon.image | quote }}
+            {{- with .Values.aedx.dxDaemon.pullSecret }}
+            - name: DX_CANARY_PULL_SECRET
+              value: {{ . | quote }}
+            {{- end }}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: DX_SUBJECTS
+              value: "system:serviceaccount:honey:dx-daemon"
+            - name: DX_CALIBRATOR_TOKEN_FILE
+              value: "/var/run/secrets/dx-calibrator/token"
+            - name: TLS_CERT_FILE
+              value: "/etc/dx/tls/tls.crt"
+            - name: TLS_KEY_FILE
+              value: "/etc/dx/tls/tls.key"
+            - name: DX_CALIBRATOR_ADDR
+              value: ":9443"
+            - name: GOMEMLIMIT
+              value: "800MiB"
+          ports:
+            - name: https
+              containerPort: 9443
+          startupProbe:
+            tcpSocket:
+              port: https
+            periodSeconds: 2
+            failureThreshold: 60
+          resources: {{- toYaml .Values.aedx.calibrator.resources | nindent 12 }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: token
+              mountPath: /var/run/secrets/dx-calibrator
+              readOnly: true
+            - name: tls
+              mountPath: /etc/dx/tls
+              readOnly: true
+      volumes:
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: dx
+                  expirationSeconds: 3600
+                  path: token
+        - name: tls
+          secret:
+            secretName: dx-calibrator-tls
+{{- end }}

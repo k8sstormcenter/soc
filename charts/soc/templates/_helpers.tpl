@@ -38,3 +38,21 @@ securityContext:
   seccompProfile:
     type: RuntimeDefault
 {{- end }}
+
+{{- define "soc.calibrator.enabled" -}}
+{{- $enabled := false -}}
+{{- if .Values.aedx.enabled -}}
+  {{- if and (hasKey .Values "calibrator") (kindIs "map" .Values.calibrator) (hasKey .Values.calibrator "enabled") -}}
+    {{- $enabled = .Values.calibrator.enabled -}}
+  {{- else if and (hasKey .Values.aedx "calibrator") (kindIs "map" .Values.aedx.calibrator) (hasKey .Values.aedx.calibrator "enabled") -}}
+    {{- $enabled = .Values.aedx.calibrator.enabled -}}
+  {{- end -}}
+{{- end -}}
+{{- $tag := toString (.Values.aedx.dxDaemon.image.tag | default "") -}}
+{{- range (list "-justice" "-active" "-intelligence" "-heroic" "-gregorian" "-fury" "-echo" "-deodorant" "-citadel" "-bastion" "-anvil") -}}
+  {{- if contains . $tag -}}
+    {{- $enabled = false -}}
+  {{- end -}}
+{{- end -}}
+{{- if $enabled }}true{{- end -}}
+{{- end }}
