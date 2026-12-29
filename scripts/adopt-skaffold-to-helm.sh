@@ -25,10 +25,20 @@ if [ -f "$SCRIPT_DIR/../tree/kubescape/keep-rules-on-handover.sh" ]; then
 fi
 
 # 2. Render the exact manifests that the target `soc` chart will manage.
-#    Server dry-run evaluates lookup() templates against the live cluster.
+#    When the release does not exist yet (first handover), `helm upgrade --install
+#    --dry-run=server` aborts on existingResourceConflict before Step 3 can adopt,
+#    so use `helm template` offline. For repeat runs on an existing release, use
+#    `helm upgrade --dry-run=server` so lookup() templates evaluate live.
+if [ -d "$CHART" ] && [ ! -d "$CHART/charts" ]; then
+  helm dependency build "$CHART" >/dev/null
+fi
 RENDERED=$(mktemp)
 trap 'rm -f "$RENDERED"' EXIT
-helm upgrade --install "$REL" "$CHART" -n "$NS" --dry-run=server --reset-then-reuse-values "$@" >"$RENDERED"
+if helm status "$REL" -n "$NS" >/dev/null 2>&1; then
+  helm upgrade "$REL" "$CHART" -n "$NS" --dry-run=server --reset-then-reuse-values "$@" >"$RENDERED"
+else
+  helm template "$REL" "$CHART" -n "$NS" "$@" >"$RENDERED"
+fi
 
 # 3. Adopt every rendered non-hook object (except the 4 selector-mismatched
 #    subchart workloads handled in step 4) using yaml.safe_load_all.
@@ -58,16 +68,10 @@ for line in api_out.splitlines():
     if len(parts) < 4:
         continue
     name = parts[0]
-    # APIGROUP column may be omitted (empty) for core v1 resources.
-    if len(parts) == 4:
-        group = ""
-        namespaced = parts[2].lower() == "true"
-        kind = parts[3]
-    else:
-        apiversion = parts[2]
-        group = apiversion.split("/", 1)[0] if "/" in apiversion else ""
-        namespaced = parts[3].lower() == "true"
-        kind = parts[4]
+    apiversion = parts[-3]
+    group = apiversion.split("/", 1)[0] if "/" in apiversion else ""
+    namespaced = parts[-2].lower() == "true"
+    kind = parts[-1]
     api_map[(group, kind)] = (name, namespaced)
 
 def parse_rendered(path):
