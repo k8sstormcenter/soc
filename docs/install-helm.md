@@ -11,13 +11,30 @@ Both modes authenticate callers with projected Kubernetes ServiceAccount tokens 
 
 Default resource requests fit 3.8 GiB / 2-vCPU playground nodes (~1.5 GiB requested per node across ClickHouse, PEM, and `dx-daemon`); production clusters can raise `pemMemoryRequest` and ClickHouse resources via values overrides. Create the image pull secrets for `bob-daemon`, `dx-daemon`, and `adaptive-export`:
 
-Seed the namespaces and image pull secrets via Server-Side Apply over stdin (keeping credentials out of process `argv`, shell history, and `last-applied-configuration` annotations):
+Create the namespaces and registry pull secrets (`pl/adaptive-export-pull`, `honey/dx-pull`, and `honey/duckling-pull`) before installing:
 
 ```sh
-PIXIE_MODE=standalone-pem python3 tests/e2e/seed_secrets.py
+kubectl create namespace pl --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace honey --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n pl create secret docker-registry adaptive-export-pull \
+  --docker-server=docker.io --docker-username=<user> --docker-password=<token>
+kubectl -n honey create secret docker-registry dx-pull \
+  --docker-server=docker.io --docker-username=<user> --docker-password=<token>
+kubectl -n honey create secret docker-registry duckling-pull \
+  --docker-server=docker.io --docker-username=<user> --docker-password=<token>
 ```
 
-*(For `external` mode, also export `PIXIE_DEPLOY_KEY` and `PIXIE_API_KEY` in your environment and run `python3 tests/e2e/seed_secrets.py`, which additionally seeds `pl/pl-deploy-secrets` and `pl/pl-adaptive-export-secrets`.)*
+For `external` mode, also create the Pixie deploy key and `adaptive-export` secrets in `pl` (`pl/pl-cluster-secrets` is created by the Pixie Operator):
+
+```sh
+kubectl -n pl create secret generic pl-deploy-secrets \
+  --from-literal=deploy-key=<pixie-deploy-key>
+
+kubectl -n pl create secret generic pl-adaptive-export-secrets \
+  --from-literal=pixie-api-key=<pixie-api-key> \
+  --from-literal=clickhouse-dsn="ingest_writer@clickhouse-forensic-soc-db.clickhouse.svc.cluster.local:9440/forensic_db"
+```
 
 Add the chart repositories and fetch dependencies:
 
@@ -29,13 +46,23 @@ helm dependency build charts/soc
 
 ## Option A: `standalone-pem` (no Operator)
 
+> **Warning:** When upgrading an existing release, always pass `--reset-then-reuse-values` (never `--reuse-values`, which retains old chart image defaults and skips new pinned digests).
+
 ```sh
 helm upgrade --install soc charts/soc -n honey --timeout 15m \
+  --reset-then-reuse-values \
   --set pixie.mode=standalone-pem
 kubectl -n pl rollout status ds/vizier-pem --timeout=10m
 kubectl -n pl rollout status ds/adaptive-export --timeout=10m
 kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 kubectl -n honey rollout status ds/dx-daemon --timeout=10m
+```
+
+On a fresh install or after a wipe, perform a sequential rolling restart of non-SOC application workloads once `bob-daemon` and `dx-daemon` are `Ready` on all nodes so each workload receives an SBoB:
+
+```sh
+kubectl -n <app-namespace> rollout restart deploy/<name>
+kubectl -n <app-namespace> rollout status deploy/<name> --timeout=5m
 ```
 
 If `vizier-pem` requires a registry pull secret, pass `--set pixie.standalonePem.pullSecret=<secret>`.
@@ -44,21 +71,30 @@ Optional startup tracepoints can be supplied via `--set pixie.standalonePem.star
 ## Option B: `external` (existing Vizier Operator)
 
 Install Pixie first using `charts/pixie/values.yaml` (runtime defaults including the BPF loop limit live in `k8s/vizier/`).
-Prerelease `-alpha.*` / `-beta.*` operator tags publish `pixie-operator-chart-<ver>.tgz` to GitHub Releases (`helm_charts/operator/index.yaml` only indexes non-hyphenated tags):
+Prerelease `-alpha.*` / `-beta.*` / `-rc.*` operator tags publish `pixie-operator-chart-<ver>.tgz` to GitHub Releases (`helm_charts/operator/index.yaml` only indexes non-hyphenated tags):
+
+> **Warning:** When upgrading an existing release, always pass `--reset-then-reuse-values` (never `--reuse-values`, which retains old chart image defaults and skips new pinned digests).
 
 ```sh
-python3 tests/e2e/seed_secrets.py
-
 helm upgrade --install pixie \
-  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-deodorant-rc.1/pixie-operator-chart-0.2.3-deodorant-rc.1.tgz \
-  -n pl -f charts/pixie/values.yaml --set customDeployKeySecret=pl-deploy-secrets
+  https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-intelligence-rc.1/pixie-operator-chart-0.2.3-intelligence-rc.1.tgz \
+  -n pl -f charts/pixie/values.yaml --reset-then-reuse-values \
+  --set customDeployKeySecret=pl-deploy-secrets
 kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m && \
   kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
 
-helm upgrade --install soc charts/soc -n honey --timeout 15m
+helm upgrade --install soc charts/soc -n honey --timeout 15m \
+  --reset-then-reuse-values
 kubectl -n pl rollout status ds/adaptive-export --timeout=10m
 kubectl -n honey rollout status ds/bob-daemon --timeout=10m
 kubectl -n honey rollout status ds/dx-daemon --timeout=10m
+```
+
+On a fresh install or after a wipe, perform a sequential rolling restart of non-SOC application workloads once `bob-daemon` and `dx-daemon` are `Ready` on all nodes so each workload receives an SBoB:
+
+```sh
+kubectl -n <app-namespace> rollout restart deploy/<name>
+kubectl -n <app-namespace> rollout status deploy/<name> --timeout=5m
 ```
 
 The `soc` chart checks online that `pl/pl-cluster-secrets` and `pl/pl-adaptive-export-secrets` exist before installing in `external` mode.
@@ -91,7 +127,7 @@ Once the isolated baseline window (`24h` default for containers) ends, transitio
 
 1. Run baseline learning only while the cluster is isolated from untrusted external traffic (no synthetic test/attack traffic).
 2. Wait at least 45 minutes after stopping synthetic/setup activity so pending profile flushes settle. Verify that every target workload is already bound (no `SBoBAutoBindDeferredPartial` events).
-3. Before opening the cluster to external traffic, seal both host and container learning (while keeping restarted pods bound to their label) by writing both settings directly into the cluster's persistent `values.yaml` (rather than passing one-off `--set` flags that a later `helm upgrade -f values.yaml` without `--reuse-values` would overwrite):
+3. Before opening the cluster to external traffic, seal both host and container learning (while keeping restarted pods bound to their label) by writing both settings directly into the cluster's persistent `values.yaml` (rather than passing one-off `--set` flags that a later `helm upgrade --reset-then-reuse-values -f values.yaml` would overwrite):
 
 ```yaml
 bob-daemon:
@@ -104,7 +140,7 @@ bob-daemon:
 Then apply the updated file:
 
 ```bash
-helm upgrade soc ./charts/soc -n honey -f values.yaml
+helm upgrade soc ./charts/soc -n honey --reset-then-reuse-values -f values.yaml
 ```
 
 4. Confirm CronJob `bob-auto-sbob` has `AUTO_SBOB_HOST_PROFILES=false` and `MAX_DURATION=3h`, wait for any running `bob-auto-sbob` Job pod to finish, and confirm the next `bob-auto-sbob` Job log does not emit `auto-sbob host profile reconcile complete`.
@@ -122,7 +158,7 @@ Do **not** re-enable `hostProfiles=true` or raise `maxDuration` afterward on a n
 | Value | Default | Purpose |
 |---|---|---|
 | `pixie.mode` | `external` | `external` or `standalone-pem` |
-| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-echo-rc.3` | Standalone PEM image |
+| `pixie.standalonePem.image` | `ghcr.io/k8sstormcenter/pem-direct:0.1.0-justice-rc.2` | Standalone PEM image |
 | `pixie.standalonePem.tableStoreLimitMB` | `384` | Table store memory limit (MiB) |
 | `pixie.standalonePem.bpfLoopLimit` | `""` | Optional `--stirling_bpf_loop_limit` override (empty auto-selects highest kernel-supported tier) |
 | `pixie.standalonePem.startupTracepointsConfigMap` | `""` | Optional ConfigMap with `tracepoints.json` |
