@@ -112,7 +112,7 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc11@sha256:b623b277613454e44da5352d6f2252b22826784be96ac71575975003457d3d8f
+        image: docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc13@sha256:2e14cb225ec25680b02bfcd011e263acda04a453e7135b30f6e214af0933c685
         imagePullPolicy: IfNotPresent
         terminationMessagePolicy: FallbackToLogsOnError
         securityContext:
@@ -143,7 +143,6 @@ spec:
         - {name: DX_VIZIER_DIRECT_ADDR, value: "vizier-query-broker-svc.pl.svc.cluster.local:50300"}
         - {name: PX_DISABLE_TLS, value: "1"}
         - {name: DX_PX_TIMEOUT_S, value: "90"}
-        - {name: DX_TELEMETRY_CACHE, value: "1"}
         - {name: DX_WORKERS, value: "4"}
         - {name: DX_FOREST_SCOPE, value: "1"}
         - {name: DX_PRECORRELATE_GRAPH, value: "1"}
