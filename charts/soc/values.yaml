@@ -58,8 +58,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-kickass-rc2
-      digest: sha256:351c73dd0f14397a1ded635997fb8e339ac8cfc3be8e61b0f2adf51c236f3483
+      tag: 0.16.99-kickass-rc3
+      digest: sha256:e8f772297d875582a9959b9a097587bda4de19ee2cce5f613e0b3c9a65d200b4
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     dentryWritesStanding: false
