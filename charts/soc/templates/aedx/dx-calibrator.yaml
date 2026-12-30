@@ -40,7 +40,10 @@ rules:
     resources: ["apiservices"]
     verbs: ["list"]
   - apiGroups: ["hostdata.sbob"]
-    resources: ["linuxsecurityhardeningstates", "linuxsecurityhardeningstatuses", "cloudproviderinfos"]
+    resources: ["linuxsecurityhardeningstates", "linuxsecurityhardeningstatuses", "cloudproviderinfos", "linuxkernelvariables"]
+    verbs: ["list"]
+  - apiGroups: ["kubescape.io"]
+    resources: ["servicesscanresults"]
     verbs: ["list"]
   - apiGroups: ["profiles.sbob"]
     resources: ["runtimeprofiles"]
@@ -134,6 +137,7 @@ spec:
         - name: dx-calibrator
           image: {{ include "soc.image" .Values.aedx.dxDaemon.image }}
           imagePullPolicy: IfNotPresent
+          terminationMessagePolicy: FallbackToLogsOnError
           command: ["/usr/local/bin/dx-calibrator"]
           env:
             - name: DX_CANARY_IMAGE

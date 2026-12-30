@@ -91,6 +91,7 @@ spec:
       - name: dx-daemon
         image: {{ include "soc.image" .Values.aedx.dxDaemon.image }}
         imagePullPolicy: IfNotPresent
+        terminationMessagePolicy: FallbackToLogsOnError
         securityContext:
           seLinuxOptions:
             type: spc_t
