@@ -19,17 +19,20 @@ Alpha software. Install it on a test cluster. The stack needs a lot of memory an
 - At least 7 GiB of memory per node. Pixie reserves 2 GiB on every node, and ClickHouse 2 GiB on one node.
 - About 60 GB of disk in a small setup. To use less, lower the ClickHouse volume size in `charts/soc/files/clickhouse/installation.yaml`.
 - The kernel headers for the running kernel on every node (Pixie needs them).
-- On your workstation: `kubectl`, `helm` 3.16 or newer, and `git`. An older `helm` (3.11 for one) renders the charts for a Kubernetes version they do not accept and stops.
+- On your workstation: `kubectl`, `helm` 3.16 or newer, `git` and `gpg`. An older `helm` (3.11 for one) renders the charts for a Kubernetes version they do not accept and stops.
 - Outbound HTTPS (port 443) from the cluster to the Pixie cloud and to the container registries.
 
 ## 1. Install Pixie
 
 Pixie registers with a Pixie cloud. The commands below use the public SOC cloud at `soc.k8sstormcenter.com`, where you create your own account on first login.
 
-Install the Pixie CLI, log in and make a deploy key:
+Install the Pixie CLI, log in and make a deploy key. The CLI is built from the [Pixie fork](https://github.com/k8sstormcenter/pixie/releases) and signed by its build bot. On a Mac, use `cli_darwin_arm64_unsigned` or `cli_darwin_amd64_unsigned` in place of `cli_linux_amd64`.
 
 ```sh
-bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
+PX=https://github.com/k8sstormcenter/pixie/releases/download/release%2Fcli%2Fv0.8.9-pre-r0.7/cli_linux_amd64
+curl -fsSL "$PX" -o px && curl -fsSL "$PX.asc" -o px.asc
+curl -fsSL https://github.com/k8sstormcenter-buildbot.gpg | gpg --import
+gpg --verify px.asc px && sudo install -m 0755 px /usr/local/bin/px
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
 export PIXIE_DEPLOY_KEY=$(px deploy-key create -s)
