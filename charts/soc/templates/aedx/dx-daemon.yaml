@@ -130,7 +130,6 @@ spec:
         {{- end }}
         - {name: PX_DISABLE_TLS, value: "1"}
         - {name: DX_PX_TIMEOUT_S, value: "90"}
-        - {name: DX_TELEMETRY_CACHE, value: "1"}
         - {name: DX_WORKERS, value: "4"}
         - {name: DX_FOREST_SCOPE, value: "1"}
         - {name: DX_PRECORRELATE_GRAPH, value: "1"}
