@@ -114,6 +114,7 @@ spec:
       - name: dx-daemon
         image: docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc4@sha256:f5493ee015361be6502d8eac9f52e39fcd280f1cb5231cecc8df0c036cc1264e
         imagePullPolicy: IfNotPresent
+        terminationMessagePolicy: FallbackToLogsOnError
         securityContext:
           seLinuxOptions:
             type: spc_t

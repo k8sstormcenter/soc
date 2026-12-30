@@ -137,6 +137,7 @@ spec:
         - name: dx-calibrator
           image: {{ include "soc.image" .Values.aedx.dxDaemon.image }}
           imagePullPolicy: IfNotPresent
+          terminationMessagePolicy: FallbackToLogsOnError
           command: ["/usr/local/bin/dx-calibrator"]
           env:
             - name: DX_CANARY_IMAGE

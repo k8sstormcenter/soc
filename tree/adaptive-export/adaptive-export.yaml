@@ -158,6 +158,7 @@ spec:
       containers:
       - name: adaptive-export
         image: docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc1@sha256:7b237c663e69bd913037807cb67012423d0015be5380fc479cee34032df0860e
+        terminationMessagePolicy: FallbackToLogsOnError
         ports:
         - {name: control, containerPort: 9100, hostPort: 9100}
         resources:

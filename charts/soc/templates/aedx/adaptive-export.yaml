@@ -142,6 +142,7 @@ spec:
       containers:
       - name: adaptive-export
         image: {{ include "soc.image" .Values.aedx.adaptiveExport.image }}
+        terminationMessagePolicy: FallbackToLogsOnError
         ports:
         - {name: control, containerPort: 9100, hostPort: 9100}
         resources: {{- toYaml .Values.aedx.adaptiveExport.resources | nindent 10 }}
