@@ -72,8 +72,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-kickass-rc5
-      digest: sha256:bd97ee2e4f627c1b29e22a91cb5a08717fa88e49874995c8c00bb1daffe851c1
+      tag: 0.6.0-kickass-rc6
+      digest: sha256:36bbaa2eef589832fdd211bce5b3b4dd60a194d46fccef02f93cc267a7b01525
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
