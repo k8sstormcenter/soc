@@ -46,8 +46,6 @@ Kubernetes StormCenter is a security operations center (SOC) for Kubernetes that
 5. Follow [Writing export rules](custom-rules.html) to export additional Pixie tables or custom filtered rows into ClickHouse.
 6. If something does not come up, see [Troubleshooting](troubleshooting.html).
 
-The page [Governing agent-written code](adr-harness.html) shows the same stack used for a different purpose: checking whether code written by AI agents keeps a platform team's architecture rules.
-
 ## Thanks
 
 This stack builds on the work of the upstream maintainers of its components. Our changes go upstream wherever the maintainers accept them.
