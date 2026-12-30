@@ -112,7 +112,7 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc4@sha256:f5493ee015361be6502d8eac9f52e39fcd280f1cb5231cecc8df0c036cc1264e
+        image: docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc5@sha256:bd97ee2e4f627c1b29e22a91cb5a08717fa88e49874995c8c00bb1daffe851c1
         imagePullPolicy: IfNotPresent
         terminationMessagePolicy: FallbackToLogsOnError
         securityContext:
