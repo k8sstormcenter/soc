@@ -29,7 +29,7 @@ Pixie registers with a Pixie cloud. The commands below use the public SOC cloud 
 Install the Pixie CLI, log in and make a deploy key. The CLI is built from the [Pixie fork](https://github.com/k8sstormcenter/pixie/releases) and signed by its build bot. On a Mac, use `cli_darwin_arm64_unsigned` or `cli_darwin_amd64_unsigned` in place of `cli_linux_amd64`.
 
 ```sh
-PX=https://github.com/k8sstormcenter/pixie/releases/download/release%2Fcli%2Fv0.8.9-pre-r0.7/cli_linux_amd64
+PX=https://github.com/k8sstormcenter/pixie/releases/download/release%2Fcli%2Fv0.8.9-pre-r0.8/cli_linux_amd64
 curl -fsSL "$PX" -o px && curl -fsSL "$PX.asc" -o px.asc
 curl -fsSL https://github.com/k8sstormcenter-buildbot.gpg | gpg --import
 gpg --verify px.asc px && sudo install -m 0755 px /usr/local/bin/px

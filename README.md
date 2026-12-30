@@ -73,7 +73,7 @@ ARM64 nodes are untested. The full steps are in [docs/install.md](docs/install.m
 1. Pixie, with your own account (sign up in the browser on first login). On kernels 6.10 and later, first uncomment the `patches` entry in `charts/pixie/values.yaml`.
 
 ```sh
-PX=https://github.com/k8sstormcenter/pixie/releases/download/release%2Fcli%2Fv0.8.9-pre-r0.7/cli_linux_amd64
+PX=https://github.com/k8sstormcenter/pixie/releases/download/release%2Fcli%2Fv0.8.9-pre-r0.8/cli_linux_amd64
 curl -fsSL "$PX" -o px && curl -fsSL "$PX.asc" -o px.asc
 curl -fsSL https://github.com/k8sstormcenter-buildbot.gpg | gpg --import
 gpg --verify px.asc px && sudo install -m 0755 px /usr/local/bin/px
