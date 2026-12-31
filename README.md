@@ -70,10 +70,10 @@ This branch (`lts`) installs these versions:
 
 | Component | Version |
 |---|---|
-| Pixie (vizier) | `0.14.23-kickass-rc.2` (via Operator `0.2.3-intelligence-rc.1` + `charts/pixie/values.yaml`) |
+| Pixie (vizier) | `0.14.23-lame-rc.1` (via Operator `0.2.3-intelligence-rc.1` + `charts/pixie/values.yaml`) |
 | bob-daemon chart | `1.41.0-duckling302-kickass-rc8`, images `docker.io/entlein/duckling` (`operator-d1fa0f48`) |
-| Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc3` |
-| dx | `docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc16` |
+| Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-lame-rc1` |
+| dx | `docker.io/tanzeee/dx-daemon:0.6.0-lame-rc1` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
 
 The export and dx images are pinned by digest in `charts/soc/values.yaml`,
@@ -92,7 +92,7 @@ helm upgrade --install pixie \
 
 (On upgrades, omit `--set cloudAddr=...` so `--reset-then-reuse-values` keeps the cluster's configured `cloudAddr`.)
 
-(Or with the `px` CLI: `px deploy --vizier_version 0.14.23-kickass-rc.2 --pem_memory_request 2Gi --pem_memory_limit 4Gi`.)
+(Or with the `px` CLI: `px deploy --vizier_version 0.14.23-lame-rc.1 --pem_memory_request 2Gi --pem_memory_limit 4Gi`.)
 
 These are rolling builds, they are not GA, for the public images, please see the `main` branch or build your own :)
 

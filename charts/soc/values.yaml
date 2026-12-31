@@ -27,8 +27,8 @@ pixie:
   standalonePem:
     image:
       repository: ghcr.io/k8sstormcenter/pem-direct
-      tag: 0.1.0-kickass-rc.2
-      digest: sha256:8c6d87ad85dcad0a355ee66788cdb7733439535b0980efe5b2af8e33745eb0d0
+      tag: 0.1.0-lame-rc.1
+      digest: sha256:7e4a41e434bc4b88c2b3752e76eda8a8ad054668d8f56513fc2d520dff170dcc
     pullSecret: ""
     tableStoreLimitMB: 384
     # Leave empty to let the PEM select the highest kernel-supported BPF loop tier automatically.
@@ -58,8 +58,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-kickass-rc3
-      digest: sha256:e8f772297d875582a9959b9a097587bda4de19ee2cce5f613e0b3c9a65d200b4
+      tag: 0.16.99-lame-rc1
+      digest: sha256:d6622feb9d6f3b5a7ae7491b1d410e2275f168640b498288656a395aeeaf3c3c
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     dentryWritesStanding: false
@@ -72,8 +72,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-kickass-rc16
-      digest: sha256:9b6f184a33572369c140a9999fbb4808fef38cb0104211ff06af502af6af843e
+      tag: 0.6.0-lame-rc1
+      digest: sha256:d78be92e053048e48e2d12e9804746857e4df551d7d0416c39c78207d24bd4b4
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
