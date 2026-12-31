@@ -58,7 +58,10 @@ jobs:
             if [[ "${raw}" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
               ver="${raw}"
             else
-              ver="${base_ver}-${raw}"
+              # Strip leading zeros from dot-separated numeric segments so date-based
+              # tags (e.g. lts-2027.01.01-rc.1) produce valid SemVer 2.0 prerelease IDs.
+              norm_raw="$(printf '%s' "${raw}" | sed -E ':a; s/(^|\.)0+([0-9]+)(\.|-|$)/\1\2\3/g; ta')"
+              ver="${base_ver}-${norm_raw}"
             fi
           else
             ver="${base_ver}-${short_sha}"
