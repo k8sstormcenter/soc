@@ -86,8 +86,11 @@ The export and dx images are pinned by digest in `charts/soc/values.yaml`,
 helm upgrade --install pixie \
   https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-intelligence-rc.1/pixie-operator-chart-0.2.3-intelligence-rc.1.tgz \
   -n pl -f charts/pixie/values.yaml --reset-then-reuse-values \
+  --set cloudAddr=soc.k8sstormcenter.com:443 \
   --set customDeployKeySecret=pl-deploy-secrets
 ```
+
+(On upgrades, omit `--set cloudAddr=...` so `--reset-then-reuse-values` keeps the cluster's configured `cloudAddr`.)
 
 (Or with the `px` CLI: `px deploy --vizier_version 0.14.23-kickass-rc.2 --pem_memory_request 2Gi --pem_memory_limit 4Gi`.)
 
