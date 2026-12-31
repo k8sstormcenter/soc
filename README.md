@@ -71,7 +71,7 @@ This branch (`lts`) installs these versions:
 | Component | Version |
 |---|---|
 | Pixie (vizier) | `0.14.23-kickass-rc.2` (via Operator `0.2.3-intelligence-rc.1` + `charts/pixie/values.yaml`) |
-| bob-daemon chart | `1.41.0-duckling302-kickass-rc6`, images `docker.io/entlein/duckling` (`operator-d1fa0f48`) |
+| bob-daemon chart | `1.41.0-duckling302-kickass-rc8`, images `docker.io/entlein/duckling` (`operator-d1fa0f48`) |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc3` |
 | dx | `docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc16` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
@@ -86,8 +86,11 @@ The export and dx images are pinned by digest in `charts/soc/values.yaml`,
 helm upgrade --install pixie \
   https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-intelligence-rc.1/pixie-operator-chart-0.2.3-intelligence-rc.1.tgz \
   -n pl -f charts/pixie/values.yaml --reset-then-reuse-values \
+  --set cloudAddr=soc.k8sstormcenter.com:443 \
   --set customDeployKeySecret=pl-deploy-secrets
 ```
+
+(On upgrades, omit `--set cloudAddr=...` so `--reset-then-reuse-values` keeps the cluster's configured `cloudAddr`.)
 
 (Or with the `px` CLI: `px deploy --vizier_version 0.14.23-kickass-rc.2 --pem_memory_request 2Gi --pem_memory_limit 4Gi`.)
 

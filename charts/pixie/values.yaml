@@ -5,7 +5,8 @@
 version: 0.14.23-kickass-rc.2
 # Keep cluster pinned to the chart's tested Vizier version instead of Cloud auto-update.
 disableAutoUpdate: true
-cloudAddr: soc.k8sstormcenter.com:443
+# Pass --set cloudAddr=soc.k8sstormcenter.com:443 on initial install only so
+# --reset-then-reuse-values preserves an existing cluster's cloudAddr on upgrades.
 # Production clusters with large workloads can raise pemMemoryRequest: 2Gi / pemMemoryLimit: 4Gi.
 pemMemoryRequest: 512Mi
 pemMemoryLimit: 1536Mi

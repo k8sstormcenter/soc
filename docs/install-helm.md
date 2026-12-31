@@ -79,10 +79,15 @@ Prerelease `-alpha.*` / `-beta.*` / `-rc.*` operator tags publish `pixie-operato
 helm upgrade --install pixie \
   https://github.com/k8sstormcenter/pixie/releases/download/release/operator/v0.2.3-intelligence-rc.1/pixie-operator-chart-0.2.3-intelligence-rc.1.tgz \
   -n pl -f charts/pixie/values.yaml --reset-then-reuse-values \
+  --set cloudAddr=soc.k8sstormcenter.com:443 \
   --set customDeployKeySecret=pl-deploy-secrets
 kubectl -n pl wait --for=condition=DataPlaneReady vizier/pixie --timeout=10m && \
   kubectl -n pl wait --for=jsonpath='{.status.vizierPhase}'=Healthy vizier/pixie --timeout=5m
+```
 
+On upgrades, omit `--set cloudAddr=...` so `--reset-then-reuse-values` keeps the cluster's configured `cloudAddr`.
+
+```sh
 helm upgrade --install soc charts/soc -n honey --timeout 15m \
   --reset-then-reuse-values
 kubectl -n pl rollout status ds/adaptive-export --timeout=10m
