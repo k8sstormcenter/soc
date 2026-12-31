@@ -134,7 +134,7 @@ spec:
       initContainers:
       - name: wait-for-clickhouse
         image: {{ include "soc.hookImage" . }}
-        command: [bash, -c, 'until timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/9440" 2>/dev/null && timeout 2 bash -c "</dev/tcp/clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}/8443" 2>/dev/null; do sleep 1; done']
+        command: [bash, -c, 'until timeout 2 bash -c "</dev/tcp/{{ include "soc.clickhouseHost" . }}/9440" 2>/dev/null && timeout 2 bash -c "</dev/tcp/{{ include "soc.clickhouseHost" . }}/8443" 2>/dev/null; do sleep 1; done']
         resources:
           requests: {cpu: 10m, memory: 16Mi}
           limits: {cpu: 100m, memory: 64Mi}
@@ -146,6 +146,10 @@ spec:
         ports:
         - {name: control, containerPort: 9100, hostPort: 9100}
         resources: {{- toYaml .Values.aedx.adaptiveExport.resources | nindent 10 }}
+        {{- $extraEnvNames := dict -}}
+        {{- range .Values.aedx.adaptiveExport.extraEnv }}
+        {{- $_ := set $extraEnvNames .name true -}}
+        {{- end }}
         env:
         - name: HOST_IP
           valueFrom: {fieldRef: {fieldPath: status.hostIP}}
@@ -165,8 +169,10 @@ spec:
           value: "standalone-pem"
         - name: CLUSTER_NAME
           value: {{ (index .Values "bob-daemon" "clusterName") | default "standalone-pem" | quote }}
+        {{- if not (hasKey $extraEnvNames "CLICKHOUSE_DSN") }}
         - name: CLICKHOUSE_DSN
           value: {{ .Values.aedx.adaptiveExport.clickhouseDsn | quote }}
+        {{- end }}
         {{- else }}
         - name: PIXIE_CLUSTER_ID
           valueFrom: {secretKeyRef: {name: pl-cluster-secrets, key: cluster-id, optional: true}}
@@ -178,8 +184,10 @@ spec:
           value: /var/run/pl-cluster-secrets/jwt-signing-key
         - name: PIXIE_API_KEY
           valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: pixie-api-key}}
+        {{- if not (hasKey $extraEnvNames "CLICKHOUSE_DSN") }}
         - name: CLICKHOUSE_DSN
           valueFrom: {secretKeyRef: {name: pl-adaptive-export-secrets, key: clickhouse-dsn}}
+        {{- end }}
         {{- end }}
         - name: PX_DISABLE_TLS
           value: "1"
@@ -187,10 +195,6 @@ spec:
           valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
         - name: NODE_NAME
           valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
-        # Only the export writes to the store. The Vizier holds a read login
-        # and gets no sink of its own.
-        - name: ADAPTIVE_ENSURE_RETENTION_PLUGIN
-          value: "false"
         - name: KUBESCAPE_TABLE
           value: "kubescape_logs"
         - name: EXPORT_MODE
@@ -198,11 +202,6 @@ spec:
         # Control surface: TLS (certs below) and bearer-JWT auth (PL_JWT_SIGNING_KEY).
         - name: CONTROL_ADDR
           value: ":9100"
-        - name: ADAPTIVE_PUSH_PIXIE_ROWS
-          value: "true"
-        # Capture is driven by the control surface only; no kubescape_logs poll.
-        - name: ADAPTIVE_TRIGGER_POLL
-          value: "false"
         # Convert any evidence table still on a plain MergeTree. Leader-only,
         # and a no-op once every table has been converted.
         - name: ADAPTIVE_MIGRATE_ENGINES
@@ -215,10 +214,6 @@ spec:
           value: {{ ternary "true" "false" .Values.aedx.adaptiveExport.dentryWritesStanding | quote }}
         - name: INSTALL_PRESET_SCRIPTS
           value: "false"
-        - name: ADAPTIVE_MAX_INFLIGHT_QUERIES_GLOBAL
-          value: "4"
-        - name: ADAPTIVE_ORDER_CHUNK_SEC
-          value: "600"
         - name: VERBOSE
           value: "false"
         {{- with .Values.aedx.adaptiveExport.extraControlSubjects }}

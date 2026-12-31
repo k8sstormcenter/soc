@@ -39,6 +39,14 @@ securityContext:
     type: RuntimeDefault
 {{- end }}
 
+{{- define "soc.clickhouseHost" -}}
+{{- if .Values.clickhouse.host -}}
+{{ .Values.clickhouse.host }}
+{{- else -}}
+clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain | default "cluster.local" }}
+{{- end -}}
+{{- end }}
+
 {{- define "soc.calibrator.enabled" -}}
 {{- $enabled := false -}}
 {{- if .Values.aedx.enabled -}}

@@ -97,6 +97,10 @@ spec:
             type: spc_t
         ports:
         - {name: findings, containerPort: 9099, hostPort: 9099}
+        {{- $extraEnvNames := dict -}}
+        {{- range .Values.aedx.dxDaemon.extraEnv }}
+        {{- $_ := set $extraEnvNames .name true -}}
+        {{- end }}
         env:
         - {name: NODE_NAME, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}
         - {name: HOST_IP, valueFrom: {fieldRef: {fieldPath: status.hostIP}}}
@@ -109,13 +113,16 @@ spec:
         {{- if .Values.aedx.dxDaemon.staticWindowSeconds }}
         - {name: DX_STATIC_WINDOW_S, value: {{ .Values.aedx.dxDaemon.staticWindowSeconds | quote }}}
         {{- end }}
+        {{- if not (hasKey $extraEnvNames "DX_RECEIVER_TLS") }}
         - {name: DX_RECEIVER_TLS, value: "1"}
-        {{- if .Values.clickhouse.enabled }}
+        {{- end }}
+        {{- if not (hasKey $extraEnvNames "DX_RECEIVER_TLS_CERT") }}
         - {name: DX_RECEIVER_TLS_CERT, value: "/etc/dx-server-tls/tls.crt"}
+        {{- end }}
+        {{- if not (hasKey $extraEnvNames "DX_RECEIVER_TLS_KEY") }}
         - {name: DX_RECEIVER_TLS_KEY, value: "/etc/dx-server-tls/tls.key"}
         {{- end }}
         - {name: AE_CONTROL_ADDR, value: "https://adaptive-export-control.pl.svc.{{ .Values.clusterDomain }}:9100"}
-        - {name: DX_BENCH, value: "pemdirect"}
         - {name: DX_PEM_ADDR, value: "$(HOST_IP):50305"}
         - {name: DX_PEM_DIRECT_ADDR, value: "$(HOST_IP):50305"}
         - {name: DX_DATA_DETECT, value: "true"}
@@ -132,14 +139,15 @@ spec:
         - {name: DX_PX_TIMEOUT_S, value: "90"}
         - {name: DX_WORKERS, value: "4"}
         - {name: DX_FOREST_SCOPE, value: "1"}
-        - {name: DX_PRECORRELATE_GRAPH, value: "1"}
         - {name: DX_NARROW_WINDOW_BEFORE_MS, value: "150"}
         - {name: DX_NARROW_WINDOW_AFTER_MS, value: "150"}
         - {name: DX_SUSPICION, value: {{ .Values.aedx.dxDaemon.suspicion | default "1" | quote }}}
         - {name: DX_REQUEST_EFFECT, value: {{ .Values.aedx.dxDaemon.requestEffect | default "2" | quote }}}
         - {name: DX_SCORER_B, value: {{ .Values.aedx.dxDaemon.scorerB | default "1" | quote }}}
         # Read login to ClickHouse: the certificate below names the user.
-        - {name: DX_ORDERS_CH, value: "https://dx_reader@clickhouse-forensic-soc-db.clickhouse.svc.{{ .Values.clusterDomain }}:8443/forensic_db"}
+        {{- if not (hasKey $extraEnvNames "DX_ORDERS_CH") }}
+        - {name: DX_ORDERS_CH, value: "https://dx_reader@{{ include "soc.clickhouseHost" . }}:8443/forensic_db"}
+        {{- end }}
         {{- if eq (include "soc.calibrator.enabled" .) "true" }}
         - {name: DX_CALIBRATOR_URL, value: "https://dx-calibrator.honey.svc.{{ .Values.clusterDomain | default "cluster.local" }}:9443"}
         - {name: DX_CALIBRATOR_CA, value: "/etc/dx-calibrator/ca.crt"}
