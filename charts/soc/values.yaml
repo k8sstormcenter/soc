@@ -1,5 +1,7 @@
 clickhouse:
   enabled: true
+  # Optional external ClickHouse host/IP when clickhouse.enabled=false; empty uses in-cluster clickhouse-forensic-soc-db.clickhouse.svc.<clusterDomain>.
+  host: ""
   resources:
     requests:
       memory: 512Mi
