@@ -96,7 +96,7 @@ spec:
           seLinuxOptions:
             type: spc_t
         ports:
-        - {name: findings, containerPort: 9099, hostPort: 9099}
+        - {name: findings, containerPort: 9099}
         {{- $extraEnvNames := dict -}}
         {{- range .Values.aedx.dxDaemon.extraEnv }}
         {{- $_ := set $extraEnvNames .name true -}}
