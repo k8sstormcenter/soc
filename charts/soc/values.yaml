@@ -60,8 +60,8 @@ aedx:
   adaptiveExport:
     image:
       repository: docker.io/tanzeee/adaptive-export
-      tag: 0.16.99-lame-rc1
-      digest: sha256:d6622feb9d6f3b5a7ae7491b1d410e2275f168640b498288656a395aeeaf3c3c
+      tag: 0.16.99-lame-rc2
+      digest: sha256:3b5318d2048437ad72a477e6360a2bb180b6ddeb40afd65d9a079e578921bbb2
     pullSecret: adaptive-export-pull
     waitForClickhouse: true
     dentryWritesStanding: false
@@ -74,8 +74,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-lame-rc1
-      digest: sha256:d78be92e053048e48e2d12e9804746857e4df551d7d0416c39c78207d24bd4b4
+      tag: 0.6.0-lame-rc2
+      digest: sha256:e98c0f9633e9215e9526dca8de5362839a4b01ee2e764e8929a86baf94be244d
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
