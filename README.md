@@ -65,7 +65,7 @@ This stack needs a lot (meaning A LOT) of space, it is not performance or memory
 
 ### TL;DR 
 
-Needs `kubectl`, `helm` 3.16 or newer, `git` and nodes with at least 7 GiB memory: Pixie reserves 2 GiB on every node and ClickHouse 2 GiB on one. You can obviously use less memory for Pixie, that means it will age the data out faster. The default settings are very generous at the moment.
+Needs `kubectl`, `helm` 3.16 or newer, `git`, `gpg` and nodes with at least 7 GiB memory: Pixie reserves 2 GiB on every node and ClickHouse 2 GiB on one. You can obviously use less memory for Pixie, that means it will age the data out faster. The default settings are very generous at the moment.
 You can ignore the `needs kernel headers warning` in almost all cases.
 
 ARM64 nodes are untested. The full steps are in [docs/install.md](docs/install.md).
@@ -73,7 +73,10 @@ ARM64 nodes are untested. The full steps are in [docs/install.md](docs/install.m
 1. Pixie, with your own account (sign up in the browser on first login). On kernels 6.10 and later, first uncomment the `patches` entry in `charts/pixie/values.yaml`.
 
 ```sh
-bash -c "$(curl -fsSL https://withpixie.ai/install.sh)"
+PX=https://github.com/k8sstormcenter/pixie/releases/download/release%2Fcli%2Fv0.8.9-pre-r0.8/cli_linux_amd64
+curl -fsSL "$PX" -o px && curl -fsSL "$PX.asc" -o px.asc
+curl -fsSL https://github.com/k8sstormcenter-buildbot.gpg | gpg --import
+gpg --verify px.asc px && sudo install -m 0755 px /usr/local/bin/px
 export PX_CLOUD_ADDR=soc.k8sstormcenter.com
 px auth login --manual
 export PIXIE_DEPLOY_KEY=$(px deploy-key create -s)
