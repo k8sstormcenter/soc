@@ -157,7 +157,7 @@ spec:
       imagePullSecrets: [{name: adaptive-export-pull}]
       containers:
       - name: adaptive-export
-        image: docker.io/tanzeee/adaptive-export:0.16.99-lame-rc3@sha256:47d4f14d7700bfa19074387a6ea5c4c908dc89dc483d1cfe86c45ed611420940
+        image: docker.io/tanzeee/adaptive-export:0.16.99-lame-rc4@sha256:a99c812979c6ff831b314a801fcbb8007d58178638e270d072210a0c34be955f
         terminationMessagePolicy: FallbackToLogsOnError
         ports:
         - {name: control, containerPort: 9100, hostPort: 9100}

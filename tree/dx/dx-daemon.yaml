@@ -112,7 +112,7 @@ spec:
       terminationGracePeriodSeconds: 35
       containers:
       - name: dx-daemon
-        image: docker.io/tanzeee/dx-daemon:0.6.0-lame-rc3@sha256:5e1a0ff1a808ce33758577df49e4c90157e8960da2b96ceae9c437e060ac758a
+        image: docker.io/tanzeee/dx-daemon:0.6.0-lame-rc4@sha256:90e68a5c30990828a1a97a12fbd003f3366c1322f0bb5d0f750e1a744edfbc54
         imagePullPolicy: IfNotPresent
         terminationMessagePolicy: FallbackToLogsOnError
         securityContext:
