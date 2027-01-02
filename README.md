@@ -73,7 +73,7 @@ This branch (`lts`) installs these versions:
 | Pixie (vizier) | `0.14.23-lame-rc.1` (via Operator `0.2.3-intelligence-rc.1` + `charts/pixie/values.yaml`) |
 | bob-daemon chart | `1.41.0-duckling302-kickass-rc8`, images `docker.io/entlein/duckling` (`operator-d1fa0f48`) |
 | Adaptive export | `docker.io/tanzeee/adaptive-export:0.16.99-lame-rc4` |
-| dx | `docker.io/tanzeee/dx-daemon:0.6.0-lame-rc7` |
+| dx | `docker.io/tanzeee/dx-daemon:0.6.0-lame-rc9` |
 | ClickHouse | server `24.8`, Altinity operator `0.26.0` |
 
 The export and dx images are pinned by digest in `charts/soc/values.yaml`,
