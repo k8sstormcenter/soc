@@ -74,8 +74,8 @@ aedx:
   dxDaemon:
     image:
       repository: docker.io/tanzeee/dx-daemon
-      tag: 0.6.0-lame-rc5
-      digest: sha256:47f39f8ae3853c99723ad48a8306c23eea6a11462c73329416e50dbe0b1973ef
+      tag: 0.6.0-lame-rc6
+      digest: sha256:c22f3229bb23360fa6958f67d6f65f9ca85beb36f3dc5611c843e7d665693c00
     pullSecret: dx-pull
     capturePolicy: "adaptive_base"
     staticExclude: ""
